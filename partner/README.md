@@ -8,6 +8,7 @@ A simple plan-following workout app, separate from the main tracker (own data, o
   - Weighted: too easy adds 2 reps until the top of the rep range (or 2 above a fixed number), then one weight step and reps back to the bottom. Too hard drops one weight step. Just right keeps it.
   - Bodyweight: ±2 reps. Holds: ±5 seconds.
 - Exercise notes from the plan stay visible; notes about the elbow, grip, wrist or lower back are highlighted.
+- An info button on every exercise opens a how-to: start and end photos, steps, and what to watch for, plus a link to a YouTube demo search. Guides are matched by name in `guides.js`, so similar names in a new plan still find them. Photos are from the public-domain [Free Exercise DB](https://github.com/yuhonas/free-exercise-db) (Unlicense) and are cached for offline use.
 - Upload a new plan (.html file in the same format, with a `days` array) from the Plan tab. Weights carry over by exercise name. The file is read as data, never run.
 - Data stays on the phone (localStorage). Save/restore a JSON backup from the Plan tab.
 

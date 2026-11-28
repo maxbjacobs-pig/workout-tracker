@@ -93,6 +93,9 @@
     return n;
   }
   const targetText = (e, t) => e.kind === 'weight' ? `${fmtKg(t.weight)} kg × ${t.reps}` : e.kind === 'reps' ? `${t.reps} reps` : `${t.secs}s`;
+  const photoSrc = path => (window.GUIDE_PHOTOS || {})[path] || path;  // the single-file trial embeds the photos
+  const guideFor = name => (window.GUIDES || []).find(g => g.m.test(keyOf(name)));
+  const infoBtn = name => `<a class="info" href="#/how/${encodeURIComponent(name)}" aria-label="How to do ${esc(name)}">i</a>`;
   const RATE = { easy: 'Too easy', right: 'Just right', hard: 'Too hard' };
   const perSide = it => /\beach\b/i.test(it.sets) ? (/side/i.test(it.sets) ? ' each side' : ' each') : '';
   const unitNote = e => e.equip === 'db' ? 'per dumbbell' : e.equip === 'kb' ? 'kettlebell' : e.equip === 'bar' ? 'total on the bar' : '';
@@ -137,13 +140,13 @@
   }
 
   // ---------- views ----------
-  const routes = { today: viewToday, plan: viewPlan, history: viewHistory, ex: viewEx, upload: viewUpload, notes: viewNotes };
+  const routes = { today: viewToday, plan: viewPlan, history: viewHistory, ex: viewEx, upload: viewUpload, notes: viewNotes, how: viewHow };
   let pendingPlan = null;
   function render() {
     rollOver();
     const [r, arg] = (location.hash.replace(/^#\/?/, '') || 'today').split('/');
     const fn = routes[r] || viewToday;
-    document.querySelectorAll('.tabs a').forEach(a => a.classList.toggle('on', a.dataset.tab === (r === 'ex' || r === 'upload' || r === 'notes' ? 'plan' : r)));
+    document.querySelectorAll('.tabs a').forEach(a => a.classList.toggle('on', a.dataset.tab === (r === 'ex' || r === 'upload' || r === 'notes' ? 'plan' : r === 'how' ? 'today' : r)));
     $view.innerHTML = fn(arg ? decodeURIComponent(arg) : undefined);
   }
   function rerender() { const y = window.scrollY; render(); window.scrollTo(0, y); }
@@ -164,10 +167,10 @@
     const checklist = (title, list, sec) => !list.length ? '' : `
       <h2 class="sec">${title}</h2>
       <ul class="checks">${list.map(it => { const id = sec + ':' + keyOf(it.name), on = !!st.checks[id]; return `
-        <li><button class="check${on ? ' on' : ''}" data-act="check" data-id="${esc(id)}" aria-pressed="${on}">
+        <li class="crow"><button class="check${on ? ' on' : ''}" data-act="check" data-id="${esc(id)}" aria-pressed="${on}">
           <span class="box" aria-hidden="true"></span>
           <span class="ctext"><span class="cname">${esc(it.name)}</span>${it.note ? `<span class="cnote${careRe.test(it.note) ? ' care' : ''}">${esc(it.note)}</span>` : ''}</span>
-          <span class="csets">${esc(it.sets)}</span></button></li>`; }).join('')}</ul>`;
+          <span class="csets">${esc(it.sets)}</span></button>${infoBtn(it.name)}</li>`; }).join('')}</ul>`;
     const mainChecks = d.main.filter(it => !db.ex[keyOf(it.name)]);
     const rated = d.main.filter(it => db.ex[keyOf(it.name)]);
     const ratedCount = rated.filter(it => (st.items[keyOf(it.name)] || {}).rating).length;
@@ -210,7 +213,7 @@
       <p class="muted small sub">${e.sets} sets</p>`;
     const next = x.rating ? nextTarget(e, x, x.rating) : null;
     return `<article class="card${x.rating ? ' rated r-' + x.rating : ''}">
-      <h3>${esc(it.name)}</h3>
+      <div class="chead"><h3>${esc(it.name)}</h3>${infoBtn(it.name)}</div>
       ${it.note ? `<p class="note${careRe.test(it.note) ? ' care' : ''}">${esc(it.note)}</p>` : ''}
       ${main}
       <div class="dots" role="group" aria-label="Tick each set">${dots}</div>
@@ -243,6 +246,25 @@
     </div>`;
   }
 
+  function viewHow(name) {
+    let it = null;
+    for (const d of db.plan.days) for (const s of ['warmup', 'main', 'finisher']) for (const x of d[s]) if (!it && x.name === name) it = x;
+    const g = guideFor(name || ''), demo = 'https://www.youtube.com/results?search_query=' + encodeURIComponent((name || '').replace(/\(.*?\)/g, '') + ' exercise how to');
+    const photos = g && g.img ? `<figure class="photos">${[0, 1].map(n => `<div><img src="${esc(photoSrc(`guides/${g.img}/${n}.jpg`))}" alt="${esc(name)}: ${n ? 'end' : 'start'} position" loading="lazy" width="640" height="427"><span>${n ? 'End' : 'Start'}</span></div>`).join('')}
+      ${g.photoNote ? `<figcaption>${esc(g.photoNote)}</figcaption>` : ''}</figure>` : '';
+    return `<div class="pad"><a class="back" href="#/today" data-act="goback">‹ Back</a>
+      <h1 class="title">${esc(name)}</h1>
+      ${it ? `<p class="theme">${esc(it.sets)}</p>` : ''}
+      ${it && it.note ? `<p class="note${careRe.test(it.note) ? ' care' : ''}">${esc(it.note)}</p>` : ''}
+      ${photos}
+      ${g ? `<h2 class="sec">How to do it</h2><ol class="steps">${g.steps.map(x => `<li>${esc(x)}</li>`).join('')}</ol>
+        ${g.watch ? `<div class="tip"><strong>Watch for:</strong> ${esc(g.watch)}</div>` : ''}`
+        : `<p class="empty">There’s no written guide for this one yet.</p>`}
+      <a class="btn ghostb demo" href="${esc(demo)}" target="_blank" rel="noopener">Watch a video demo</a>
+      <p class="muted small">Opens a YouTube search, so it needs internet.${g && g.img ? ' Photos: Free Exercise DB (public domain).' : ''}</p>
+    </div>`;
+  }
+
   function viewNotes() {
     const p = db.plan;
     return `<div class="pad"><a class="back" href="#/plan">‹ Plan</a><h1 class="title">Plan notes</h1>
@@ -258,6 +280,7 @@
     return `<div class="pad"><a class="back" href="#/plan">‹ Plan</a>
       <h1 class="title">${esc(e.name)}</h1>
       <p class="muted">Plan says ${esc(e.planSets)}. Next time: <b>${esc(targetText(e, e))}</b></p>
+      <a class="btn ghostb" href="#/how/${encodeURIComponent(e.name)}">How to do it</a>
       <form class="form" data-act="exsave" data-k="${esc(k)}">
         <label class="sw"><input type="checkbox" name="usesWeight" ${e.kind === 'weight' ? 'checked' : ''} ${e.kind === 'time' ? 'disabled' : ''}> Uses weight</label>
         ${e.kind === 'time' ? `<label>Hold (seconds)<input name="secs" inputmode="numeric" value="${e.secs}"></label>` : `
@@ -318,6 +341,7 @@
   document.addEventListener('click', ev => {
     const b = ev.target.closest('[data-act]'); if (!b || b.tagName === 'INPUT' || b.tagName === 'FORM') return;
     const act = b.dataset.act, k = b.dataset.k;
+    if (act === 'goback') { if (history.length > 1) { ev.preventDefault(); history.back(); } return; }
     if (act === 'day') {
       if (!db.active || db.active.date !== today()) db.active = { date: today(), view: 0, days: {} };
       db.active.view = +b.dataset.i; save(); render(); window.scrollTo(0, 0); return;
@@ -383,7 +407,13 @@
   });
   const readFile = f => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result)); r.onerror = rej; r.readAsText(f); });
 
-  window.addEventListener('hashchange', () => { render(); window.scrollTo(0, 0); });
+  // Remember where each screen was scrolled, so coming back from a how-to lands on the same exercise.
+  const scrolls = {}; let lastHash = location.hash;
+  window.addEventListener('scroll', () => { scrolls[lastHash] = window.scrollY; }, { passive: true });
+  window.addEventListener('hashchange', () => {
+    const back = /^#\/how\//.test(lastHash); lastHash = location.hash;
+    render(); window.scrollTo(0, back ? (scrolls[location.hash] || 0) : 0);
+  });
   load(); save(); render();
   if ('serviceWorker' in navigator && location.protocol === 'https:' && !/claude|claudeusercontent/.test(location.hostname)) navigator.serviceWorker.register('sw.js').catch(() => {});
 })();
