@@ -14,6 +14,7 @@
     try { db = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { db = null; }
     if (!db || !db.plan) db = { plan: null, ex: {}, sessions: [], active: null };
     db.ex = db.ex || {}; db.sessions = db.sessions || [];
+    if (!db.startDate) db.startDate = today();
     if (!db.plan) setPlan(window.DEFAULT_PLAN);
   }
   function save() { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch (e) { toast('Couldn’t save on this phone. Is storage full?'); } }
@@ -294,13 +295,75 @@
     </div>`;
   }
 
+  // ---------- history calendar ----------
+  // Green: a workout was saved that day (even a partial one). Blue: the plan has a rest day on that weekday.
+  // Red: a past training day with nothing saved, counted from the day the app was first opened.
+  const iso = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  const WEEKDAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+  const isRestDay = d => /\brest\b/i.test(d.theme) || /\brest\b/i.test(d.day);
+  function planDayOn(date) {  // only plans named by weekday can say which day is planned
+    const wd = WEEKDAYS[new Date(date + 'T12:00:00').getDay()];
+    return db.plan.days.find(d => d.day.toLowerCase().startsWith(wd)) || null;
+  }
+  function dayStatus(date, byDate) {
+    if (byDate[date]) return 'done';
+    const pd = planDayOn(date);
+    if (date < trackFrom()) return '';  // before she started using the app
+    if (pd && isRestDay(pd)) return 'rest';
+    if (date < today() && date >= trackFrom()) return 'missed';
+    return date === today() ? 'today' : '';
+  }
+  function trackFrom() {
+    const first = db.sessions.length ? db.sessions[db.sessions.length - 1].date : db.startDate;
+    return first < db.startDate ? first : db.startDate;
+  }
+  let calMonth = null, calSel = null;
   function viewHistory() {
-    if (!db.sessions.length) return `<div class="pad"><h1 class="title">History</h1><p class="empty">Finished workouts show up here.</p></div>`;
+    const byDate = {};
+    for (const s of db.sessions) (byDate[s.date] = byDate[s.date] || []).push(s);
+    if (!calMonth) calMonth = today().slice(0, 7);
+    if (!calSel) calSel = today();
+    const [y, m] = calMonth.split('-').map(Number);
+    const first = new Date(y, m - 1, 1, 12), lead = (first.getDay() + 6) % 7, daysIn = new Date(y, m, 0).getDate();
+    const cells = [];
+    for (let n = 0; n < lead; n++) cells.push('<span class="cal-pad"></span>');
+    let done = 0, missed = 0, rest = 0;
+    for (let d = 1; d <= daysIn; d++) {
+      const date = iso(new Date(y, m - 1, d, 12)), st = dayStatus(date, byDate);
+      if (st === 'done') done++; else if (st === 'missed') missed++; else if (st === 'rest' && date <= today()) rest++;
+      const label = { done: 'workout done', missed: 'missed', rest: 'rest day', today: 'today' }[st] || '';
+      cells.push(`<button class="cal-day ${st}${date === today() ? ' is-today' : ''}${date === calSel ? ' sel' : ''}" data-act="calday" data-d="${date}" aria-label="${esc(niceDate(date))}${label ? ', ' + label : ''}" aria-pressed="${date === calSel}">${d}</button>`);
+    }
+    const monthName = first.toLocaleDateString('en-AU', { month: 'long', year: 'numeric' });
+    const canNext = calMonth < today().slice(0, 7);
+    const weekdayRow = ['M', 'T', 'W', 'T', 'F', 'S', 'S'].map(x => `<span class="cal-wd" aria-hidden="true">${x}</span>`).join('');
+    const sel = byDate[calSel] || [], selSt = dayStatus(calSel, byDate), pd = planDayOn(calSel);
+    const planned = pd ? `${esc(pd.day)}: ${esc(pd.theme)}` : '';
+    let detail;
+    if (sel.length) detail = sel.map(sessionCard).join('');
+    else if (selSt === 'rest') detail = `<p class="empty">Planned rest day${pd ? ` (${esc(pd.theme)})` : ''}.</p>`;
+    else if (selSt === 'missed') detail = `<p class="empty">No workout saved.${planned ? ` The plan had ${planned}.` : ''}</p>
+      <button class="btn ghostb" data-act="markdone" data-d="${calSel}">I did train this day</button>`;
+    else if (calSel === today()) detail = `<p class="empty">Nothing saved yet today. Finish a workout and it turns green.</p>`;
+    else detail = `<p class="empty">${calSel > today() ? (planned ? `Planned: ${planned}.` : 'Coming up.') : 'Before you started using the app.'}</p>`;
     return `<div class="pad"><h1 class="title">History</h1>
-      ${db.sessions.map(s => `<section class="hday"><h2>${esc(niceDate(s.date))} · ${esc(s.day)} <span class="muted small">${esc(s.theme || '')}</span></h2>
-        <ul class="hist">${s.items.filter(it => it.kind !== 'check' && !it.skipped).map(it => `<li><span>${esc(it.name)}</span><span>${esc(targetText(it, it))}${it.sets ? ` <span class="muted small">${it.setsDone}/${it.sets} sets</span>` : ''}</span>${it.rating ? `<span class="pill ${it.rating}">${RATE[it.rating]}</span>` : '<span class="pill">Not rated</span>'}</li>`).join('')}</ul>
-        ${s.checks ? `<p class="muted small">${s.checks} warm-up / cool-down item${s.checks === 1 ? '' : 's'} ticked</p>` : ''}
-        <button class="linkbtn" data-act="delsession" data-id="${esc(s.id)}">Delete</button></section>`).join('')}</div>`;
+      <section class="cal" aria-label="Workout calendar">
+        <div class="cal-head"><button class="icon" data-act="calmove" data-d="-1" aria-label="Previous month">‹</button>
+          <h2>${esc(monthName)}</h2>
+          <button class="icon" data-act="calmove" data-d="1" aria-label="Next month" ${canNext ? '' : 'disabled'}>›</button></div>
+        <div class="cal-grid">${weekdayRow}${cells.join('')}</div>
+        <div class="cal-key"><span><i class="k done"></i>Done ${done}</span><span><i class="k missed"></i>Missed ${missed}</span><span><i class="k rest"></i>Rest ${rest}</span></div>
+      </section>
+      <h2 class="sec">${esc(new Date(calSel + 'T12:00:00').toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long' }))}</h2>
+      ${detail}
+    </div>`;
+  }
+  function sessionCard(s) {
+    const items = s.items.filter(it => it.kind !== 'check' && !it.skipped);
+    return `<section class="hday"><h2>${esc(s.day)} <span class="muted small">${esc(s.theme || '')}</span></h2>
+      ${items.length ? `<ul class="hist">${items.map(it => `<li><span>${esc(it.name)}</span><span>${esc(targetText(it, it))}${it.sets ? ` <span class="muted small">${it.setsDone}/${it.sets} sets</span>` : ''}</span>${it.rating ? `<span class="pill ${it.rating}">${RATE[it.rating]}</span>` : '<span class="pill">Not rated</span>'}</li>`).join('')}</ul>` : s.manual ? '<p class="muted">Marked as done.</p>' : ''}
+      ${s.checks ? `<p class="muted small">${s.checks} warm-up / cool-down item${s.checks === 1 ? '' : 's'} ticked</p>` : ''}
+      <button class="linkbtn" data-act="delsession" data-id="${esc(s.id)}">Delete</button></section>`;
   }
 
   function viewUpload() {
@@ -364,7 +427,7 @@
     }
     if (act === 'finish') {
       const i = curDay();
-      if (archive(db.active, i)) { save(); toast('Saved. Nice work!'); location.hash = '#/history'; render(); }
+      if (archive(db.active, i)) { save(); toast('Saved. Nice work!'); calMonth = null; calSel = null; location.hash = '#/history'; render(); }
       return;
     }
     if (act === 'useplan') {
@@ -375,6 +438,17 @@
       const blob = new Blob([JSON.stringify(db, null, 1)], { type: 'application/json' });
       const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'my-training-backup-' + today() + '.json';
       document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); return;
+    }
+    if (act === 'calday') { calSel = b.dataset.d; rerender(); return; }
+    if (act === 'calmove') {
+      const [y, m] = calMonth.split('-').map(Number), d = new Date(y, m - 1 + +b.dataset.d, 1, 12);
+      calMonth = iso(d).slice(0, 7); calSel = calMonth === today().slice(0, 7) ? today() : iso(d); rerender(); return;
+    }
+    if (act === 'markdone') {
+      const date = b.dataset.d, pd = planDayOn(date);
+      db.sessions.push({ id: Date.now() + '-m', date, dayIdx: pd ? db.plan.days.indexOf(pd) : -1, day: pd ? pd.day : 'Workout', theme: pd ? pd.theme : '', items: [], checks: 0, manual: true });
+      db.sessions.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
+      save(); rerender(); return;
     }
     if (act === 'delsession') {
       if (b.dataset.armed) { db.sessions = db.sessions.filter(s => s.id !== b.dataset.id); save(); rerender(); }
