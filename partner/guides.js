@@ -2,6 +2,144 @@
    with similar names still finds them. `img` names a folder in guides/ (photos from the public-domain
    Free Exercise DB, github.com/yuhonas/free-exercise-db). Steps are written for this app. */
 window.GUIDES = [
+  // Cardio warm-up and swap alternatives (alternatives.js). Kept first so they win over the general entries below.
+  { m: /cardio warm up|treadmill or stair/, img: 'Walking_Treadmill', photoNote: 'Treadmill shown. The stair climber works the same way: steady pace, light hands.', steps: [
+    'Pick the treadmill or the stair climber.',
+    'Minutes 1 to 3: easy pace to get moving.',
+    'Minutes 4 to 10: build to a pace where you’re warm and a little out of breath but can still talk. A gentle incline on the treadmill helps.',
+    'Let your arms swing naturally. Rest your fingertips on the rail only if you need balance.'],
+    watch: 'Don’t hang on to the handrails or grip them tightly; that loads the forearm. Skip the rowing machine, ski erg and arm bikes, which all load the grip.' },
+  { m: /single leg glute bridge floor|single leg glute bridge hold/, img: 'Single_Leg_Glute_Bridge', steps: [
+    'Lie on your back, knees bent, feet flat. Lift one foot off the floor.',
+    'Push through the heel on the floor and lift your hips until your body is straight from shoulders to knee.',
+    'For reps, lower slowly and repeat. For a hold, stay at the top for the time shown.',
+    'Switch legs.'], watch: 'Keep your hips level.' },
+  { m: /back extension/, img: 'Hyperextensions_Back_Extensions', steps: [
+    'Set the pad just below your hip bones so you can bend freely at the hips. Hook your heels under the foot pads.',
+    'Cross your arms on your chest.',
+    'Hinge forward with a flat back until you feel a stretch in your hamstrings.',
+    'Squeeze your glutes to lift back up until your body is in a straight line. Don’t go past straight.'],
+    watch: 'Turning your toes out a little and squeezing your glutes makes it more of a glute exercise. Hold a light plate to your chest only once it gets easy.' },
+  { m: /lying leg curl/, img: 'Lying_Leg_Curls', steps: [
+    'Lie face down with the pad just above your heels and your knees just off the end of the bench.',
+    'Rest your hands lightly on the handles.',
+    'Curl your heels toward your bum, pause, then lower slowly.'],
+    watch: 'Keep your hips pressed into the bench. Don’t grip the handles hard.' },
+  { m: /stability ball|ball hamstring/, img: 'Ball_Leg_Curl', steps: [
+    'Lie on your back with your heels on a stability ball, arms flat by your sides.',
+    'Lift your hips into a bridge.',
+    'Keeping your hips up, roll the ball toward you by bending your knees, then roll it back out.'],
+    watch: 'Press your arms flat into the floor for balance, palms down, no gripping.' },
+  { m: /leg press calf/, img: 'Calf_Press_On_The_Leg_Press_Machine', steps: [
+    'Sit in the leg press with only the balls of your feet on the bottom edge of the plate. Legs nearly straight.',
+    'Push the plate away by pointing your toes, pause, then lower your heels slowly for a stretch.'],
+    watch: 'Keep the safety catches on and your knees soft.' },
+  { m: /leg press/, img: 'Leg_Press', steps: [
+    'Sit back in the leg press, feet hip-width on the plate. For one leg, put one foot in the middle of the plate. For "feet high", put them near the top.',
+    'Release the safety catches. Rest your hands lightly on the side handles.',
+    'Lower the plate until your knees are bent to about 90 degrees, keeping your lower back on the pad.',
+    'Push through your heels to straighten your legs, without locking your knees.'],
+    watch: 'If your lower back lifts off the pad at the bottom, don’t go as deep.' },
+  { m: /smith machine (split|squat)/, img: 'Smith_Single-Leg_Split_Squat', photoNote: 'Photo shows a split squat with the back foot raised. Keep both feet on the floor if you prefer.', steps: [
+    'Set the bar at shoulder height and step under it so it rests across your upper back, not your neck.',
+    'Rest your hands on the bar wide, without gripping hard, and twist to unhook it.',
+    'Squat or split-squat straight down, then stand back up.',
+    'Twist the bar back onto the hooks at the end.'],
+    watch: 'The rails steady the bar, so your hands only need to rest on it.' },
+  { m: /reverse lunge/, img: 'Dumbbell_Rear_Lunge', photoNote: 'Photo shows dumbbells. Do it with no weight, hands on your hips.', steps: [
+    'Stand tall with your hands on your hips.',
+    'Step one foot back and lower until your back knee nearly touches the floor.',
+    'Push through your front heel to bring the back foot in and stand up.',
+    'Alternate legs, or finish one side first.'] },
+  { m: /box squat/, img: 'Bodyweight_Squat', steps: [
+    'Stand in front of a bench, feet shoulder-width.',
+    'Sit back and down until you lightly touch the bench.',
+    'Stand straight back up without rocking.'] },
+  { m: /reverse pec deck/, img: 'Reverse_Machine_Flyes', steps: [
+    'Sit facing the pad. Set the handles so your arms are straight out in front at shoulder height.',
+    'Hold the vertical (neutral) handles lightly.',
+    'Sweep your arms out and back until they’re in line with your body, squeezing your shoulder blades.',
+    'Return slowly.'],
+    watch: 'Light weight. Think of pushing back with your elbows, not pulling with your hands.' },
+  { m: /pec deck/, img: 'Butterfly', photoNote: 'Photo shows the handle version. If the machine has upper-arm pads, push through those instead.', steps: [
+    'Set the seat so your upper arms are level with your shoulders.',
+    'Place your forearms against the pads (or hold the handles lightly).',
+    'Bring the pads together in front of your chest and squeeze.',
+    'Open back up slowly until you feel a light stretch.'],
+    watch: 'Push with your forearms, not your hands.' },
+  { m: /floor press/, steps: [
+    'Lie on the floor, knees bent, holding light dumbbells above your chest with your palms facing each other.',
+    'Lower until your upper arms touch the floor.',
+    'Press back up.'],
+    watch: 'Keep it light and the wrists straight. Stop if the inner elbow aches.' },
+  { m: /smith machine bench/, steps: [
+    'Lie on a bench under the Smith bar so it lines up with the middle of your chest.',
+    'Hands a little wider than shoulders, wrists straight, grip relaxed. Twist to unhook.',
+    'Lower the bar to your chest, then press it back up.'],
+    watch: 'Light weight only, and stop if the elbow complains.' },
+  { m: /machine row|chest supported/, img: 'Leverage_Iso_Row', steps: [
+    'Set the seat so the handles are level with your lower chest. Chest against the pad.',
+    'Take the neutral (palms-facing) handles with a relaxed grip.',
+    'Row by driving your elbows back and squeezing your shoulder blades.',
+    'Let your arms straighten slowly.'],
+    watch: 'The pad holds you up, so the grip can stay light. Use straps if they help.' },
+  { m: /lateral raise/, img: 'Side_Lateral_Raise', photoNote: 'Photo shows dumbbells. On the machine, your upper arms push up through pads.', steps: [
+    'Machine: sit with the pads against the outside of your upper arms. Cable: stand side-on to a low cable, light weight.',
+    'Raise your arms out to the sides to shoulder height.',
+    'Lower slowly.'],
+    watch: 'Very light. Lead with your elbows, not your hands.' },
+  { m: /seated dumbbell press/, steps: [
+    'Sit on a bench with a back support, holding light dumbbells at shoulder height, palms facing each other.',
+    'Press up until your arms are nearly straight.',
+    'Lower slowly back to shoulder height.'],
+    watch: 'Keep the weight light enough that your grip stays relaxed.' },
+  { m: /assisted pull up/, steps: [
+    'Choose a heavy counterweight; more weight means more help.',
+    'Kneel or stand on the platform and hold the parallel (neutral) handles.',
+    'Pull your chest toward the handles, driving your elbows down.',
+    'Lower slowly until your arms are straight.'],
+    watch: 'Neutral handles only, never the underhand grip.' },
+  { m: /kneeling cable pulldown/, img: 'Wide-Grip_Lat_Pulldown', photoNote: 'Photo shows the two-arm seated version.', steps: [
+    'Kneel in front of a high cable with a single neutral handle.',
+    'Pull your elbow down to your side, squeezing your back.',
+    'Let it rise slowly. Switch arms.'] },
+  { m: /prone y/, steps: [
+    'Lie face down on the floor or an incline bench, arms overhead in a Y, thumbs up.',
+    'Lift your arms a few centimetres by squeezing your shoulder blades down and back.',
+    'Pause, then lower.'], watch: 'No weight needed.' },
+  { m: /glute kickback machine/, steps: [
+    'Set up with your chest or forearms on the pad and one foot on the platform.',
+    'Push the platform back and up by extending your hip, squeezing your glute.',
+    'Return slowly. Finish one side, then switch.'],
+    watch: 'Move only at the hip, not your lower back.' },
+  { m: /donkey kick/, img: 'Glute_Kickback', photoNote: 'Photo shows hands on the floor. Drop to your forearms to keep weight off your wrists and elbows.', steps: [
+    'Get on your forearms and knees, back flat.',
+    'Keeping the knee bent at 90 degrees, push one foot up toward the ceiling.',
+    'Squeeze the glute at the top, lower, and repeat. Switch sides.'] },
+  { m: /clamshell/, steps: [
+    'Lie on your side with knees bent, a mini band just above your knees, and your head resting on your lower arm.',
+    'Keep your feet together and lift your top knee as high as you can without rolling back.',
+    'Lower slowly. Switch sides.'] },
+  { m: /side lying leg raise/, img: 'Side_Leg_Raises', photoNote: 'Photo shows a standing version. Lying on your side works the same muscle.', steps: [
+    'Lie on your side with legs straight and your head resting on your lower arm.',
+    'Lift your top leg up, toes pointing forward, then lower slowly.',
+    'Switch sides.'] },
+  { m: /seated calf/, img: 'Seated_Calf_Raise', steps: [
+    'Sit with the pad on your lower thighs and the balls of your feet on the platform.',
+    'Lower your heels for a stretch, then push up as high as you can.',
+    'Pause, then lower slowly.'] },
+  { m: /heel tap/, steps: [
+    'Lie on your back with your knees bent at 90 degrees above your hips.',
+    'Keeping your lower back gently pressed down, lower one heel to tap the floor.',
+    'Bring it back and switch.'] },
+  { m: /standing hip flexor/, img: 'Standing_Hip_Flexors', steps: [
+    'Stand in a split stance, back heel lifted.',
+    'Tuck your tailbone under and squeeze the glute of the back leg.',
+    'Shift forward slightly until you feel a stretch at the front of the back hip. Hold, then switch.'] },
+  { m: /lying hip flexor/, steps: [
+    'Lie on your back near the end of a bench, hug one knee to your chest.',
+    'Let the other leg hang off the end of the bench.',
+    'Relax and hold. Switch sides.'] },
   { m: /single leg hip thrust|single leg glute bridge/, img: 'Single_Leg_Glute_Bridge', photoNote: 'Photo shows the floor version. Same idea with your upper back on a bench.', steps: [
     'Sit with your upper back against a bench, one foot flat on the floor, the other leg lifted.',
     'Push through the heel of the planted foot and lift your hips until your body is flat from shoulders to knee.',
