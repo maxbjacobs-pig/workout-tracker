@@ -15,6 +15,8 @@
     if (!db || !db.plan) db = { plan: null, ex: {}, sessions: [], active: null };
     db.ex = db.ex || {}; db.sessions = db.sessions || [];
     if (!db.startDate) db.startDate = today();
+    if (!(db.v >= 2)) { for (const e of Object.values(db.ex)) e.step = 1; db.v = 2; }  // weight steps are 1 kg (Max, 30 Nov 2026)
+    db.swaps = db.swaps || {};
     if (!db.plan) setPlan(window.DEFAULT_PLAN);
   }
   function save() { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch (e) { toast('Couldn’t save on this phone. Is storage full?'); } }
@@ -31,16 +33,19 @@
   function toast(msg) { const t = document.getElementById('toast'); t.textContent = msg; t.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, 2600); }
 
   // ---------- exercise defaults (starting guesses, all editable) ----------
-  const BODYWEIGHT = /\b(dead bug|bird dog|crunch|plank|band|banded|bodyweight|march|stretch|walk|push ?ups?|glute bridge|single leg|cat cow|child s pose|foam)\b/;
+  const BODYWEIGHT = /\b(dead bug|bird dog|crunch|plank|band|banded|bodyweight|march|stretch|walk|push ?ups?|glute bridge|single leg|cat cow|child s pose|foam|heel taps?|prone y|clamshell|side lying|donkey|stability ball|box squat)\b/;
   const GUESSES = [
+    [/bodyweight|assisted|back extension/, null], [/hip thrust machine/, 30, 1, 'machine'], [/smith machine bench/, 15, 1, 'bar'], [/smith/, 20, 1, 'bar'],
+    [/leg press calf/, 40, 1, 'machine'], [/leg press/, 40, 1, 'machine'], [/reverse pec deck/, 10, 1, 'machine'], [/pec deck/, 15, 1, 'machine'],
+    [/lateral raise/, 3, 1, 'machine'], [/floor press|seated dumbbell press/, 4, 1, 'db'], [/kneeling cable pulldown/, 10, 1, 'cable'],
     [/single leg hip thrust/, null],
-    [/hip thrust/, 30, 2.5, 'bar'], [/romanian deadlift|rdl/, 10, 2, 'db'], [/bulgarian|split squat/, 6, 2, 'db'],
-    [/pull through/, 15, 2.5, 'cable'], [/leg curl/, 20, 2.5, 'machine'], [/chest press/, 15, 2.5, 'machine'],
-    [/row/, 20, 2.5, 'cable'], [/shoulder press/, 10, 2.5, 'machine'], [/pulldown/, 25, 2.5, 'cable'],
-    [/face pull/, 7.5, 2.5, 'cable'], [/goblet/, 10, 2, 'db'], [/lunge/, 6, 2, 'db'], [/kickback/, 5, 2.5, 'cable'],
-    [/abduction|adduction/, 25, 2.5, 'machine'], [/step up/, 4, 2, 'db'], [/trap bar|sumo|deadlift/, 40, 2.5, 'bar'],
-    [/calf raise/, 20, 2.5, 'machine'], [/kettlebell|swing/, 8, 4, 'kb'], [/squat to row/, 15, 2.5, 'cable'],
-    [/dumbbell|\bdb\b/, 6, 2, 'db'], [/barbell|squat/, 20, 2.5, 'bar'], [/cable|machine|press/, 15, 2.5, 'machine']
+    [/hip thrust/, 30, 1, 'bar'], [/romanian deadlift|rdl/, 10, 1, 'db'], [/bulgarian|split squat/, 6, 1, 'db'],
+    [/pull through/, 15, 1, 'cable'], [/leg curl/, 20, 1, 'machine'], [/chest press/, 15, 1, 'machine'],
+    [/row/, 20, 1, 'cable'], [/shoulder press/, 10, 1, 'machine'], [/pulldown/, 25, 1, 'cable'],
+    [/face pull/, 7.5, 1, 'cable'], [/goblet/, 10, 1, 'db'], [/lunge/, 6, 1, 'db'], [/kickback/, 5, 1, 'cable'],
+    [/abduction|adduction/, 25, 1, 'machine'], [/step up/, 4, 1, 'db'], [/trap bar|sumo|deadlift/, 40, 1, 'bar'],
+    [/calf raise/, 20, 1, 'machine'], [/kettlebell|swing/, 8, 1, 'kb'], [/squat to row/, 15, 1, 'cable'],
+    [/dumbbell|\bdb\b/, 6, 1, 'db'], [/barbell|squat/, 20, 1, 'bar'], [/cable|machine|press/, 15, 1, 'machine']
   ];
   function kindFor(it) {
     const s = P.parseSets(it.sets);
@@ -49,7 +54,7 @@
     const k = keyOf(it.name);
     for (const g of GUESSES) if (g[0].test(k)) return g[1] == null ? { kind: 'reps', s } : { kind: 'weight', s, w: g[1], step: g[2], equip: g[3] };
     if (BODYWEIGHT.test(k)) return { kind: 'reps', s };
-    return { kind: 'weight', s, w: 10, step: 2.5, equip: '' };
+    return { kind: 'weight', s, w: 10, step: 1, equip: '' };
   }
   // Main-section exercises that can be rated get a stored target.
   function ensureEx(it, keepOld) {
@@ -68,7 +73,7 @@
     return (db.ex[k] = {
       name: it.name, kind: f.kind, planSets: it.sets, sets: f.s.sets, lo: f.s.lo, hi: f.s.hi,
       reps: f.kind === 'time' ? null : f.s.lo, secs: f.kind === 'time' ? f.s.lo : null,
-      weight: f.kind === 'weight' ? f.w : null, step: f.step || 2.5, equip: f.equip || '', guess: f.kind === 'weight'
+      weight: f.kind === 'weight' ? f.w : null, step: f.step || 1, equip: f.equip || '', guess: f.kind === 'weight'
     });
   }
   function setPlan(plan) {
@@ -101,6 +106,21 @@
   const perSide = it => /\beach\b/i.test(it.sets) ? (/side/i.test(it.sets) ? ' each side' : ' each') : '';
   const unitNote = e => e.equip === 'db' ? 'per dumbbell' : e.equip === 'kb' ? 'kettlebell' : e.equip === 'bar' ? 'total on the bar' : '';
 
+  // ---------- cardio warm-up and swaps ----------
+  // Every training day starts with 10 minutes on the treadmill or stair climber (never the rower, which loads the grip).
+  const CARDIO = { name: 'Cardio warm-up: treadmill or stair climber', note: 'Easy to moderate pace. Not the rowing machine, ski erg or arm bike, which load the grip and elbow.', sets: '10 min' };
+  const pureCardio = /^(easy |light )?(walk|bike|cardio|treadmill)( or (walk|bike))?$/i;
+  function warmupFor(d) { return isRestDay(d) ? d.warmup : [CARDIO].concat(d.warmup.filter(it => !pureCardio.test(it.name.trim()))); }
+  function altsFor(name) { return (window.ALTS || []).find(a => a.m.test(keyOf(name))) || null; }
+  function swapFor(k, st) {
+    if (st && st.swaps && Object.prototype.hasOwnProperty.call(st.swaps, k)) return st.swaps[k];
+    return db.swaps[k] || null;
+  }
+  // The day's main list with any swaps applied. A swapped item keeps the plan's sets and remembers the original.
+  function effMain(d, st) {
+    return d.main.map(it => { const a = swapFor(keyOf(it.name), st); return a ? { name: a.name, note: a.why, sets: it.sets, orig: it.name, origNote: it.note } : it; });
+  }
+
   // ---------- today's session ----------
   function dayIndexForToday() {
     const days = db.plan.days, wd = new Date().toLocaleDateString('en-AU', { weekday: 'long' }).toLowerCase();
@@ -116,7 +136,8 @@
   function activeDay(i) {
     if (!db.active) db.active = { date: today(), view: i, days: {} };
     const a = db.active;
-    if (!a.days[i]) a.days[i] = { checks: {}, items: {} };
+    if (!a.days[i]) a.days[i] = { checks: {}, items: {}, swaps: {} };
+    a.days[i].swaps = a.days[i].swaps || {};
     return a.days[i];
   }
   function hasProgress(st) { return st && (Object.values(st.checks).some(Boolean) || Object.values(st.items).some(x => x.rating || (x.done || []).some(Boolean))); }
@@ -128,7 +149,7 @@
   function archive(a, i) {
     const st = a.days[i], d = db.plan.days[i];
     if (!hasProgress(st) || !d) return false;
-    const items = d.main.map(it => {
+    const items = effMain(d, st).map(it => {
       const k = keyOf(it.name), x = st.items[k], e = db.ex[k];
       if (!e) return { name: it.name, kind: 'check', done: !!st.checks['main:' + k] };
       if (!x) return { name: it.name, kind: e.kind, skipped: true };
@@ -141,13 +162,13 @@
   }
 
   // ---------- views ----------
-  const routes = { today: viewToday, plan: viewPlan, history: viewHistory, ex: viewEx, upload: viewUpload, notes: viewNotes, how: viewHow };
+  const routes = { today: viewToday, plan: viewPlan, history: viewHistory, ex: viewEx, upload: viewUpload, notes: viewNotes, how: viewHow, swap: viewSwap };
   let pendingPlan = null;
   function render() {
     rollOver();
     const [r, arg] = (location.hash.replace(/^#\/?/, '') || 'today').split('/');
     const fn = routes[r] || viewToday;
-    document.querySelectorAll('.tabs a').forEach(a => a.classList.toggle('on', a.dataset.tab === (r === 'ex' || r === 'upload' || r === 'notes' ? 'plan' : r === 'how' ? 'today' : r)));
+    document.querySelectorAll('.tabs a').forEach(a => a.classList.toggle('on', a.dataset.tab === (r === 'ex' || r === 'upload' || r === 'notes' ? 'plan' : r === 'how' || r === 'swap' ? 'today' : r)));
     $view.innerHTML = fn(arg ? decodeURIComponent(arg) : undefined);
   }
   function rerender() { const y = window.scrollY; render(); window.scrollTo(0, y); }
@@ -172,8 +193,9 @@
           <span class="box" aria-hidden="true"></span>
           <span class="ctext"><span class="cname">${esc(it.name)}</span>${it.note ? `<span class="cnote${careRe.test(it.note) ? ' care' : ''}">${esc(it.note)}</span>` : ''}</span>
           <span class="csets">${esc(it.sets)}</span></button>${infoBtn(it.name)}</li>`; }).join('')}</ul>`;
-    const mainChecks = d.main.filter(it => !db.ex[keyOf(it.name)]);
-    const rated = d.main.filter(it => db.ex[keyOf(it.name)]);
+    const main = effMain(d, st);
+    const mainChecks = main.filter(it => !db.ex[keyOf(it.name)]);
+    const rated = main.filter(it => db.ex[keyOf(it.name)]);
     const ratedCount = rated.filter(it => (st.items[keyOf(it.name)] || {}).rating).length;
     return `<div class="pad">
       <p class="eyebrow">${esc(db.plan.name)}</p>
@@ -181,7 +203,7 @@
       <h1 class="title">${esc(d.day)}</h1>
       <p class="theme">${esc(d.theme)}${d.total ? ` · <span class="muted">${esc(d.total)}</span>` : ''}</p>
       ${d.tip ? `<div class="tip">${tipHtml(d.tip)}</div>` : ''}
-      ${checklist('Warm-up', d.warmup, 'warmup')}
+      ${checklist('Warm-up', warmupFor(d), 'warmup')}
       ${rated.length ? `<h2 class="sec">Main work <span class="muted small">${ratedCount} of ${rated.length} rated</span></h2>` : ''}
       ${rated.map(it => card(it, st)).join('')}
       ${checklist(rated.length ? 'Also today' : 'Today', mainChecks, 'main')}
@@ -215,6 +237,7 @@
     const next = x.rating ? nextTarget(e, x, x.rating) : null;
     return `<article class="card${x.rating ? ' rated r-' + x.rating : ''}">
       <div class="chead"><h3>${esc(it.name)}</h3>${infoBtn(it.name)}</div>
+      ${it.orig ? `<p class="swapped">Instead of ${esc(it.orig)}</p>` : ''}
       ${it.note ? `<p class="note${careRe.test(it.note) ? ' care' : ''}">${esc(it.note)}</p>` : ''}
       ${main}
       <div class="dots" role="group" aria-label="Tick each set">${dots}</div>
@@ -223,6 +246,7 @@
         ${Object.entries(RATE).map(([r, label]) => `<button class="rb ${r}${x.rating === r ? ' on' : ''}" data-act="rate" data-k="${esc(k)}" data-r="${r}" aria-pressed="${x.rating === r}">${label}</button>`).join('')}
       </div>
       ${next ? `<p class="next">Next time: <b>${esc(targetText(e, next))}</b>${x.rating === 'right' ? ' (same again)' : ''}</p>` : ''}
+      <a class="swaplink" href="#/swap/${encodeURIComponent(it.orig || it.name)}">${it.orig ? 'Change swap' : 'Can’t do this one? Swap it'}</a>
     </article>`;
   }
 
@@ -236,8 +260,8 @@
       <label class="btn file">Upload a new plan<input type="file" accept=".html,.htm,text/html" data-act="planfile"></label>
       <p class="muted small">Pick the plan’s .html file. Your weights carry over for exercises with the same name.</p>
       ${p.days.map(d => `<section class="pday"><h2>${esc(d.day)} <span class="muted small">${esc(d.theme)}</span></h2>
-        <ul class="plist">${d.main.map(it => { const e = db.ex[keyOf(it.name)]; return e
-          ? `<li><a href="#/ex/${encodeURIComponent(keyOf(it.name))}"><span>${esc(it.name)}</span><b>${esc(targetText(e, e))}</b></a></li>`
+        <ul class="plist">${effMain(d, null).map(it => { const e = db.ex[keyOf(it.name)]; return e
+          ? `<li><a href="#/ex/${encodeURIComponent(keyOf(it.name))}"><span>${esc(it.name)}${it.orig ? `<small class="muted"> instead of ${esc(it.orig)}</small>` : ''}</span><b>${esc(targetText(e, e))}</b></a></li>`
           : `<li class="plain"><span>${esc(it.name)}</span><b class="muted">${esc(it.sets)}</b></li>`; }).join('')}</ul></section>`).join('')}
       <section class="pday"><h2>Backup</h2>
         <p class="muted small">Everything lives on this phone. Save a backup file now and then, and keep it somewhere safe.</p>
@@ -266,6 +290,30 @@
     </div>`;
   }
 
+  function viewSwap(orig) {
+    const i = curDay(), d = db.plan.days[i], st = activeDay(i), k = keyOf(orig || '');
+    const it = d && d.main.find(x => keyOf(x.name) === k);
+    if (!it) return `<div class="pad"><a class="back" href="#/today">‹ Back</a><p class="empty">That exercise isn’t on today’s plan.</p></div>`;
+    const cur = swapFor(k, st), perm = db.swaps[k], A = altsFor(it.name);
+    const opts = A ? A.alts.map((a, n) => {
+      const isCur = cur && cur.name === a.name;
+      return `<article class="card alt${isCur ? ' on' : ''}">
+        <div class="chead"><h3>${esc(a.name)}</h3>${infoBtn(a.name)}</div>
+        <p class="note">${esc(a.why)}</p>
+        ${isCur ? `<p class="next"><b>${perm && perm.name === a.name ? 'Using this every time' : 'Using this today'}</b></p>` : ''}
+        <div class="row">
+          <button class="btn sm" data-act="swap" data-o="${esc(it.name)}" data-i="${n}" data-perm="0">Today only</button>
+          <button class="btn sm ghostb" data-act="swap" data-o="${esc(it.name)}" data-i="${n}" data-perm="1">Every time</button>
+        </div></article>`; }).join('') : '';
+    return `<div class="pad"><a class="back" href="#/today" data-act="goback">‹ Back</a>
+      <p class="eyebrow">Swap</p><h1 class="title">${esc(it.name)}</h1>
+      ${A ? `<p>These work the same muscles (<b>${esc(A.muscle.toLowerCase())}</b>) and go easy on golfer’s elbow: no curls, no underhand pulling and no heavy gripping.</p>` : ''}
+      ${cur ? `<div class="row gap"><button class="btn ghostb" data-act="unswap" data-o="${esc(it.name)}">Go back to ${esc(it.name)}</button></div>` : ''}
+      ${opts || `<p class="empty">No swap ideas for this one yet. Pick a machine for the same muscle that doesn’t need a hard grip.</p>`}
+      <p class="muted small">“Every time” keeps the swap until you change it, and it shows on the Plan tab. Any exercise that still hurts the elbow: stop it and check with your physio.</p>
+    </div>`;
+  }
+
   function viewNotes() {
     const p = db.plan;
     return `<div class="pad"><a class="back" href="#/plan">‹ Plan</a><h1 class="title">Plan notes</h1>
@@ -287,7 +335,7 @@
         ${e.kind === 'time' ? `<label>Hold (seconds)<input name="secs" inputmode="numeric" value="${e.secs}"></label>` : `
         <label>Recommended weight (kg)<input name="weight" inputmode="decimal" value="${e.weight == null ? '' : fmtKg(e.weight)}" placeholder="e.g. 10"></label>
         <label>Reps per set<input name="reps" inputmode="numeric" value="${e.reps}"></label>
-        <label>Weight step (kg)<input name="step" inputmode="decimal" value="${fmtKg(e.step)}"><span class="muted small">How much “too easy” adds. Dumbbells usually go up 1 to 2 kg, machines 2.5 to 5 kg.</span></label>`}
+        <label>Weight step (kg)<input name="step" inputmode="decimal" value="${fmtKg(e.step)}"><span class="muted small">How much “too easy” adds or “too hard” takes off. Normally 1 kg.</span></label>`}
         <button class="btn big">Save</button>
       </form>
       <h2 class="sec">Past ratings</h2>
@@ -439,6 +487,16 @@
       const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'my-training-backup-' + today() + '.json';
       document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); return;
     }
+    if (act === 'swap' || act === 'unswap') {
+      const i = curDay(), d = db.plan.days[i], st = activeDay(i), orig = d.main.find(x => x.name === b.dataset.o);
+      if (!orig) return;
+      const k = keyOf(orig.name);
+      if (act === 'unswap') { delete db.swaps[k]; delete st.swaps[k]; save(); toast('Back to ' + orig.name); location.hash = '#/today'; return; }
+      const a = altsFor(orig.name).alts[+b.dataset.i], pick = { name: a.name, why: a.why };
+      if (!db.ex[keyOf(a.name)]) ensureEx({ name: a.name, sets: orig.sets }, false);
+      if (b.dataset.perm === '1') { db.swaps[k] = pick; delete st.swaps[k]; } else st.swaps[k] = pick;
+      save(); toast('Swapped for ' + a.name); location.hash = '#/today'; return;
+    }
     if (act === 'calday') { calSel = b.dataset.d; rerender(); return; }
     if (act === 'calmove') {
       const [y, m] = calMonth.split('-').map(Number), d = new Date(y, m - 1 + +b.dataset.d, 1, 12);
@@ -485,7 +543,7 @@
   const scrolls = {}; let lastHash = location.hash;
   window.addEventListener('scroll', () => { scrolls[lastHash] = window.scrollY; }, { passive: true });
   window.addEventListener('hashchange', () => {
-    const back = /^#\/how\//.test(lastHash); lastHash = location.hash;
+    const back = /^#\/(how|swap)\//.test(lastHash); lastHash = location.hash;
     render(); window.scrollTo(0, back ? (scrolls[location.hash] || 0) : 0);
   });
   load(); save(); render();
