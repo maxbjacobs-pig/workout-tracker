@@ -9,6 +9,98 @@ window.GUIDES = [
     'Minutes 4 to 10: build to a pace where you’re warm and a little out of breath but can still talk. A gentle incline on the treadmill helps.',
     'Let your arms swing naturally. Rest your fingertips on the rail only if you need balance.'],
     watch: 'Don’t hang on to the handrails or grip them tightly; that loads the forearm. Skip the rowing machine, ski erg and arm bikes, which all load the grip.' },
+  // Home / bodyweight versions (home-plan.js). Also kept ahead of the general entries.
+  { m: /march on the spot|march in place|jog on the spot/, steps: [
+    'Stand tall and march on the spot, lifting your knees to about hip height.',
+    'Swing your arms naturally, hands relaxed.',
+    'Build up the pace over the first minute until you feel warm.'], watch: 'Keep your hands open and loose; nothing to grip.' },
+  { m: /single leg rdl|single leg romanian/, img: 'Romanian_Deadlift', photoNote: 'Photo shows the two-leg barbell version. At home, stand on one leg with your hands on your hips.', steps: [
+    'Stand on one leg with a soft knee, hands on your hips.',
+    'Hinge forward from the hip, letting the other leg reach straight back, until your body is close to level or you feel a strong hamstring stretch.',
+    'Take 3 seconds on the way down, then squeeze your glute to stand back up.',
+    'Finish all reps, then switch legs.'], watch: 'Keep your hips square to the floor. A fingertip on a wall for balance is fine; don’t grip anything.' },
+  { m: /split squat.*sofa|split squat.*chair/, img: 'Split_Squat_with_Dumbbells', photoNote: 'Photo shows dumbbells. At home, no weight: hands on your hips.', steps: [
+    'Stand about a big step in front of the sofa and rest the top of your back foot on the seat.',
+    'Lower straight down until your front thigh is close to level, taking about 3 seconds.',
+    'Push through your front heel to stand back up.',
+    'Finish all reps, then switch legs.'], watch: 'Front knee follows your toes. Most of the weight stays on the front leg.' },
+  { m: /^hip thrust.*sofa/, img: 'Barbell_Hip_Thrust', photoNote: 'Photo shows a barbell. At home, no weight: rest your hands on your hips.', steps: [
+    'Sit on the floor with your upper back against the edge of the sofa, knees bent and feet flat.',
+    'Push through your heels and lift your hips until your body is flat from shoulders to knees.',
+    'Squeeze your glutes hard for 2 seconds at the top.',
+    'Lower slowly and repeat.'], watch: 'Chin tucked and ribs down, so the movement comes from your hips, not your lower back.' },
+  { m: /hamstring walkout/, img: 'Butt_Lift_Bridge', photoNote: 'Photo shows the bridge you start from.', steps: [
+    'Lie on your back, knees bent, and lift into a glute bridge.',
+    'Keeping your hips up, take small steps with your heels away from you until your legs are nearly straight.',
+    'Walk them back in, still holding the bridge. That’s one rep.'], watch: 'If your hamstrings cramp, take smaller steps or don’t go as far.' },
+  { m: /frog pump/, img: 'Butt_Lift_Bridge', photoNote: 'Photo shows a regular bridge. For frog pumps, put the soles of your feet together and let your knees fall out.', steps: [
+    'Lie on your back with the soles of your feet together and your knees falling out to the sides.',
+    'Push through the outsides of your feet and squeeze your glutes to lift your hips.',
+    'Lower and repeat quickly, squeezing at the top of every rep.'] },
+  { m: /wall slide/, steps: [
+    'Stand with your back against a wall, feet a little in front of you.',
+    'Put your forearms and the backs of your hands on the wall in a “goal post” shape.',
+    'Slowly slide your arms up as far as you can while keeping them touching the wall, then back down.'], watch: 'Keep your ribs down and lower back close to the wall.' },
+  { m: /incline push up/, img: 'Incline_Push-Up', photoNote: 'Photo shows a bench. A sturdy table, kitchen bench or the wall all work; higher is easier.', steps: [
+    'Put your hands on the edge of a sturdy bench or table, a little wider than your shoulders, fingers turned slightly out.',
+    'Walk your feet back until your body is in a straight line.',
+    'Lower your chest towards the edge, elbows angled back at about 45 degrees.',
+    'Push back up.'], watch: 'Stop if the inner elbow aches. Go higher (a wall) to make it easier, and keep your wrists straight under your shoulders.' },
+  { m: /prone y t/, steps: [
+    'Lie face down, forehead on a folded towel.',
+    'Y: arms overhead in a Y, thumbs up. Lift your arms a few centimetres by squeezing your shoulder blades down and back. Lower.',
+    'T: arms straight out to the sides, thumbs up. Lift and lower the same way.',
+    'One Y plus one T is one rep.'], watch: 'Hands stay open. It’s a small movement; don’t arch your lower back to lift higher.' },
+  { m: /snow angel/, steps: [
+    'Lie face down, forehead on a folded towel, arms by your sides with palms down.',
+    'Lift your hands just off the floor.',
+    'Sweep your arms out wide and up overhead, like a snow angel, keeping them off the floor.',
+    'Sweep them back down to your sides.'], watch: 'Slow and controlled. Hands stay relaxed.' },
+  { m: /superman/, img: 'Superman', steps: [
+    'Lie face down with your arms stretched overhead.',
+    'Squeeze your glutes and lift your arms, chest and legs a few centimetres off the floor.',
+    'Hold for the time shown, breathing normally, then lower.'], watch: 'Keep your neck long and look at the floor. Lift only as high as feels comfortable for your lower back.' },
+  { m: /side plank/, img: 'Side_Bridge', photoNote: 'Photo shows the full version on the feet. Knees down is easier and works the same muscles.', steps: [
+    'Lie on your side with your elbow under your shoulder and your knees bent behind you.',
+    'Lift your hips until your body is straight from knees to head.',
+    'Hold for the time shown, then switch sides.'], watch: 'Forearm flat and hand relaxed, not gripping the floor.' },
+  { m: /forearm plank|^plank/, img: 'Plank', steps: [
+    'Rest on your forearms with elbows under your shoulders and hands relaxed.',
+    'Step your feet back so your body is in a straight line. Drop to your knees to make it easier.',
+    'Squeeze your glutes and brace your stomach. Hold for the time shown.'], watch: 'Don’t let your hips sag. Hands flat or loosely together, never clenched fists.' },
+  { m: /wall sit/, steps: [
+    'Stand with your back flat against a wall.',
+    'Walk your feet forward and slide down until your thighs are close to level with the floor and your knees are over your ankles.',
+    'Hold for the time shown, hands resting on your thighs, then slide back up.'], watch: 'If your knees complain, don’t go as low.' },
+  { m: /bodyweight good morning/, img: 'Band_Good_Morning', photoNote: 'Photo shows a band. At home, no band: hands lightly behind your head or crossed on your chest.', steps: [
+    'Stand with feet hip-width apart, soft knees, hands lightly behind your head.',
+    'Push your hips back and hinge forward with a flat back until you feel your hamstrings stretch.',
+    'Squeeze your glutes to stand back up.'], watch: 'Controlled range only, and don’t arch your lower back at the top.' },
+  { m: /curtsy lunge/, steps: [
+    'Stand tall with your hands on your hips.',
+    'Step one foot back and behind the other, like a curtsy, and bend both knees.',
+    'Push through your front heel to stand back up.',
+    'Finish all reps, then switch sides.'], watch: 'Keep your front knee in line with your toes.' },
+  { m: /fire hydrant/, img: 'Glute_Kickback', photoNote: 'Photo shows the kneeling start position. Rest on your forearms, then lift the knee out to the side.', steps: [
+    'Get on your forearms and knees, back flat.',
+    'Keeping the knee bent, lift one leg out to the side as high as you can without tipping your hips.',
+    'Lower slowly. Finish all reps, then switch sides.'] },
+  { m: /squat to calf raise/, img: 'Bodyweight_Squat', steps: [
+    'Squat down with your arms in front for balance.',
+    'Stand up, and at the top keep going up onto your toes.',
+    'Lower your heels and go straight into the next squat.'] },
+  { m: /lunge with knee drive|lunge.*knee/, img: 'Step-up_with_Knee_Raise', photoNote: 'Photo shows a step-up with a knee raise. The knee drive at the end is the same.', steps: [
+    'Step one foot back into a reverse lunge.',
+    'Push through the front heel to stand, and drive the back knee up to hip height.',
+    'Step straight back into the next lunge. Switch sides after all reps.'], watch: 'Use a wall for balance if you need it.' },
+  { m: /mountain climber/, img: 'Mountain_Climbers', photoNote: 'Photo shows hands on the floor. With hands on a bench or table there’s much less load on the wrists.', steps: [
+    'Put your hands on a sturdy bench or table and step back into a plank.',
+    'Drive one knee towards your chest, then swap legs, at a steady pace.',
+    'Keep going for the time shown.'], watch: 'Hips stay level. Slow down rather than let your back sag.' },
+  { m: /skater/, steps: [
+    'Stand on one leg with the other foot just off the floor.',
+    'Hop or take a big step sideways onto the other foot, landing softly with a bent knee.',
+    'Go back the other way. Each side counts as one.'], watch: 'No jumping needed: a wide side step works too.' },
   { m: /single leg glute bridge floor|single leg glute bridge hold/, img: 'Single_Leg_Glute_Bridge', steps: [
     'Lie on your back, knees bent, feet flat. Lift one foot off the floor.',
     'Push through the heel on the floor and lift your hips until your body is straight from shoulders to knee.',

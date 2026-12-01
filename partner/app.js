@@ -18,12 +18,14 @@
     if (!(db.v >= 2)) { for (const e of Object.values(db.ex)) e.step = 1; db.v = 2; }  // weight steps are 1 kg (Max, 30 Nov 2026)
     db.swaps = db.swaps || {};
     if (!db.plan) setPlan(window.DEFAULT_PLAN);
+    ensureHome();
   }
   function save() { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch (e) { toast('Couldn’t save on this phone. Is storage full?'); } }
 
   // ---------- helpers ----------
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const keyOf = name => String(name).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  const kOf = it => it.key || keyOf(it.name);  // home exercises carry their own key so they never share a gym exercise's weight
   const fmtKg = n => (Math.round(n * 100) / 100).toString();
   const today = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
   const niceDate = iso => new Date(iso + 'T12:00:00').toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short' });
@@ -58,8 +60,9 @@
   }
   // Main-section exercises that can be rated get a stored target.
   function ensureEx(it, keepOld) {
-    const k = keyOf(it.name), f = kindFor(it);
+    const k = kOf(it), f = kindFor(it);
     if (f.kind === 'check') return null;
+    if (it.home && f.kind === 'weight') f.kind = 'reps';  // home versions are bodyweight
     const old = db.ex[k];
     if (old && keepOld) {
       old.name = it.name;
@@ -79,6 +82,49 @@
   function setPlan(plan) {
     db.plan = Object.assign({ importedAt: today() }, plan);
     for (const d of plan.days) for (const it of d.main) ensureEx(it, true);
+    ensureHome();
+  }
+
+  // ---------- home / bodyweight versions ----------
+  // Every training day has its own home workout (home-plan.js), stored per day in db.home so it can be edited.
+  // A day's home version follows the plan: a new plan with a different theme that day gets a fresh pick,
+  // unless the home version was edited by hand.
+  const LIB = () => window.HOME_LIBRARY || [];
+  const clone = o => JSON.parse(JSON.stringify(o));
+  const homeItem = it => Object.assign({}, it, { key: keyOf('home ' + it.name), home: true });
+  function suggestHome(days) {  // one library workout per training day, different ones where possible
+    const used = new Set();
+    return days.map(d => {
+      if (isRestDay(d)) return null;
+      const t = keyOf(d.theme + ' ' + d.day);
+      let best = null, bestScore = -1;
+      for (const L of LIB()) {
+        let sc = keyOf(L.forTheme) === keyOf(d.theme) ? 100 : L.tags.filter(g => t.includes(g)).length;
+        if (used.has(L.id)) sc -= 50;
+        if (sc > bestScore) { best = L; bestScore = sc; }
+      }
+      if (bestScore <= 0 && bestScore > -50) best = LIB().find(L => L.id === 'full') || best;
+      if (best) used.add(best.id);
+      return best;
+    });
+  }
+  const fromLib = (L, d) => ({ forTheme: d.theme, src: L.id, edited: false, theme: L.theme, tip: L.tip, total: L.total, warmup: clone(L.warmup), main: clone(L.main), finisher: clone(L.finisher) });
+  function ensureHome() {
+    db.home = db.home || {};
+    if (!db.plan) return;
+    const sug = suggestHome(db.plan.days);
+    db.plan.days.forEach((d, i) => {
+      const k = keyOf(d.day), h = db.home[k];
+      if (sug[i] && (!h || (!h.edited && h.forTheme !== d.theme))) db.home[k] = fromLib(sug[i], d);
+      if (db.home[k]) for (const it of db.home[k].main) ensureEx(homeItem(it), true);
+    });
+  }
+  const homeOf = d => (!isRestDay(d) && db.home && db.home[keyOf(d.day)]) || null;
+  // The day as it's shown today: the plan day, or its home version when she's switched to home.
+  function dayView(i, st) {
+    const d = db.plan.days[i], h = st && st.home ? homeOf(d) : null;
+    if (!h) return d;
+    return { day: d.day, theme: h.theme, tip: h.tip, total: h.total, warmup: h.warmup, main: h.main.map(homeItem), finisher: h.finisher, home: true };
   }
 
   // ---------- the rating rule ----------
@@ -110,7 +156,7 @@
   // Every training day starts with 10 minutes on the treadmill or stair climber (never the rower, which loads the grip).
   const CARDIO = { name: 'Cardio warm-up: treadmill or stair climber', note: 'Easy to moderate pace. Not the rowing machine, ski erg or arm bike, which load the grip and elbow.', sets: '10 min' };
   const pureCardio = /^(easy |light )?(walk|bike|cardio|treadmill)( or (walk|bike))?$/i;
-  function warmupFor(d) { return isRestDay(d) ? d.warmup : [CARDIO].concat(d.warmup.filter(it => !pureCardio.test(it.name.trim()))); }
+  function warmupFor(d) { return d.home || isRestDay(d) ? d.warmup : [CARDIO].concat(d.warmup.filter(it => !pureCardio.test(it.name.trim()))); }
   function altsFor(name) { return (window.ALTS || []).find(a => a.m.test(keyOf(name))) || null; }
   function swapFor(k, st) {
     if (st && st.swaps && Object.prototype.hasOwnProperty.call(st.swaps, k)) return st.swaps[k];
@@ -118,6 +164,7 @@
   }
   // The day's main list with any swaps applied. A swapped item keeps the plan's sets and remembers the original.
   function effMain(d, st) {
+    if (d.home) return d.main;
     return d.main.map(it => { const a = swapFor(keyOf(it.name), st); return a ? { name: a.name, note: a.why, sets: it.sets, orig: it.name, origNote: it.note } : it; });
   }
 
@@ -142,33 +189,34 @@
   }
   function hasProgress(st) { return st && (Object.values(st.checks).some(Boolean) || Object.values(st.items).some(x => x.rating || (x.done || []).some(Boolean))); }
   function itemState(st, it) {
-    const k = keyOf(it.name), e = db.ex[k];
+    const k = kOf(it), e = db.ex[k];
     if (!st.items[k]) st.items[k] = { weight: e.weight, reps: e.reps, secs: e.secs, done: [], rating: null, before: null };
     return st.items[k];
   }
   function archive(a, i) {
-    const st = a.days[i], d = db.plan.days[i];
-    if (!hasProgress(st) || !d) return false;
+    const st = a.days[i];
+    if (!hasProgress(st) || !db.plan.days[i]) return false;
+    const d = dayView(i, st);
     const items = effMain(d, st).map(it => {
-      const k = keyOf(it.name), x = st.items[k], e = db.ex[k];
+      const k = kOf(it), x = st.items[k], e = db.ex[k];
       if (!e) return { name: it.name, kind: 'check', done: !!st.checks['main:' + k] };
-      if (!x) return { name: it.name, kind: e.kind, skipped: true };
-      return { name: it.name, kind: e.kind, weight: x.weight, reps: x.reps, secs: x.secs, setsDone: (x.done || []).filter(Boolean).length, sets: e.sets, rating: x.rating };
+      if (!x) return { name: it.name, key: k, kind: e.kind, skipped: true };
+      return { name: it.name, key: k, kind: e.kind, weight: x.weight, reps: x.reps, secs: x.secs, setsDone: (x.done || []).filter(Boolean).length, sets: e.sets, rating: x.rating };
     });
     const checks = Object.values(st.checks).filter(Boolean).length;
-    db.sessions.unshift({ id: Date.now() + '-' + i, date: a.date, dayIdx: i, day: d.day, theme: d.theme, items, checks });
+    db.sessions.unshift(Object.assign({ id: Date.now() + '-' + i, date: a.date, dayIdx: i, day: d.day, theme: d.theme, items, checks }, d.home ? { home: true } : {}));
     delete a.days[i];
     return true;
   }
 
   // ---------- views ----------
-  const routes = { today: viewToday, plan: viewPlan, history: viewHistory, ex: viewEx, upload: viewUpload, notes: viewNotes, how: viewHow, swap: viewSwap };
+  const routes = { today: viewToday, plan: viewPlan, history: viewHistory, ex: viewEx, upload: viewUpload, notes: viewNotes, how: viewHow, swap: viewSwap, homeedit: viewHomeEdit };
   let pendingPlan = null;
   function render() {
     rollOver();
     const [r, arg] = (location.hash.replace(/^#\/?/, '') || 'today').split('/');
     const fn = routes[r] || viewToday;
-    document.querySelectorAll('.tabs a').forEach(a => a.classList.toggle('on', a.dataset.tab === (r === 'ex' || r === 'upload' || r === 'notes' ? 'plan' : r === 'how' || r === 'swap' ? 'today' : r)));
+    document.querySelectorAll('.tabs a').forEach(a => a.classList.toggle('on', a.dataset.tab === (r === 'ex' || r === 'upload' || r === 'notes' || r === 'homeedit' ? 'plan' : r === 'how' || r === 'swap' ? 'today' : r)));
     $view.innerHTML = fn(arg ? decodeURIComponent(arg) : undefined);
   }
   function rerender() { const y = window.scrollY; render(); window.scrollTo(0, y); }
@@ -184,24 +232,31 @@
     const days = db.plan.days;
     let i = db.active && db.active.date === today() && db.active.view != null ? db.active.view : dayIndexForToday();
     if (i >= days.length) i = 0;
-    const d = days[i], st = activeDay(i), done = weekDone();
+    const st = activeDay(i), d = dayView(i, st), done = weekDone(), canHome = !!homeOf(days[i]);
     const chips = days.map((x, n) => `<button class="daychip${n === i ? ' on' : ''}${done.has(x.day) ? ' done' : ''}" data-act="day" data-i="${n}" aria-pressed="${n === i}">${esc(x.day.length > 9 ? x.day.slice(0, 9) : x.day.slice(0, 3))}</button>`).join('');
     const checklist = (title, list, sec) => !list.length ? '' : `
       <h2 class="sec">${title}</h2>
-      <ul class="checks">${list.map(it => { const id = sec + ':' + keyOf(it.name), on = !!st.checks[id]; return `
+      <ul class="checks">${list.map(it => { const id = sec + ':' + kOf(it), on = !!st.checks[id]; return `
         <li class="crow"><button class="check${on ? ' on' : ''}" data-act="check" data-id="${esc(id)}" aria-pressed="${on}">
           <span class="box" aria-hidden="true"></span>
           <span class="ctext"><span class="cname">${esc(it.name)}</span>${it.note ? `<span class="cnote${careRe.test(it.note) ? ' care' : ''}">${esc(it.note)}</span>` : ''}</span>
           <span class="csets">${esc(it.sets)}</span></button>${infoBtn(it.name)}</li>`; }).join('')}</ul>`;
     const main = effMain(d, st);
-    const mainChecks = main.filter(it => !db.ex[keyOf(it.name)]);
-    const rated = main.filter(it => db.ex[keyOf(it.name)]);
-    const ratedCount = rated.filter(it => (st.items[keyOf(it.name)] || {}).rating).length;
+    const mainChecks = main.filter(it => !db.ex[kOf(it)]);
+    const rated = main.filter(it => db.ex[kOf(it)]);
+    const ratedCount = rated.filter(it => (st.items[kOf(it)] || {}).rating).length;
+    const where = !canHome ? '' : `
+      <div class="where" role="group" aria-label="Where are you training today?">
+        <button class="wb${d.home ? '' : ' on'}" data-act="where" data-m="gym" aria-pressed="${!d.home}">At the gym</button>
+        <button class="wb${d.home ? ' on' : ''}" data-act="where" data-m="home" aria-pressed="${!!d.home}">At home</button>
+      </div>
+      ${d.home ? `<p class="muted small wherenote">Bodyweight only, no equipment. Ratings work the same, and it’s saved to History as a home workout. <a href="#/homeedit/${i}">Edit</a></p>` : ''}`;
     return `<div class="pad">
       <p class="eyebrow">${esc(db.plan.name)}</p>
       <div class="days" role="group" aria-label="Choose a day">${chips}</div>
       <h1 class="title">${esc(d.day)}</h1>
       <p class="theme">${esc(d.theme)}${d.total ? ` · <span class="muted">${esc(d.total)}</span>` : ''}</p>
+      ${where}
       ${d.tip ? `<div class="tip">${tipHtml(d.tip)}</div>` : ''}
       ${checklist('Warm-up', warmupFor(d), 'warmup')}
       ${rated.length ? `<h2 class="sec">Main work <span class="muted small">${ratedCount} of ${rated.length} rated</span></h2>` : ''}
@@ -216,7 +271,7 @@
   }
 
   function card(it, st) {
-    const k = keyOf(it.name), e = db.ex[k], x = itemState(st, it);
+    const k = kOf(it), e = db.ex[k], x = itemState(st, it);
     const dots = Array.from({ length: e.sets }, (_, n) => `<button class="dot${x.done[n] ? ' on' : ''}" data-act="set" data-k="${esc(k)}" data-n="${n}" aria-pressed="${!!x.done[n]}" aria-label="Set ${n + 1}">${n + 1}</button>`).join('');
     const side = perSide(it);
     let main;
@@ -246,7 +301,7 @@
         ${Object.entries(RATE).map(([r, label]) => `<button class="rb ${r}${x.rating === r ? ' on' : ''}" data-act="rate" data-k="${esc(k)}" data-r="${r}" aria-pressed="${x.rating === r}">${label}</button>`).join('')}
       </div>
       ${next ? `<p class="next">Next time: <b>${esc(targetText(e, next))}</b>${x.rating === 'right' ? ' (same again)' : ''}</p>` : ''}
-      <a class="swaplink" href="#/swap/${encodeURIComponent(it.orig || it.name)}">${it.orig ? 'Change swap' : 'Can’t do this one? Swap it'}</a>
+      ${it.home ? '' : `<a class="swaplink" href="#/swap/${encodeURIComponent(it.orig || it.name)}">${it.orig ? 'Change swap' : 'Can’t do this one? Swap it'}</a>`}
     </article>`;
   }
 
@@ -262,7 +317,8 @@
       ${p.days.map(d => `<section class="pday"><h2>${esc(d.day)} <span class="muted small">${esc(d.theme)}</span></h2>
         <ul class="plist">${effMain(d, null).map(it => { const e = db.ex[keyOf(it.name)]; return e
           ? `<li><a href="#/ex/${encodeURIComponent(keyOf(it.name))}"><span>${esc(it.name)}${it.orig ? `<small class="muted"> instead of ${esc(it.orig)}</small>` : ''}</span><b>${esc(targetText(e, e))}</b></a></li>`
-          : `<li class="plain"><span>${esc(it.name)}</span><b class="muted">${esc(it.sets)}</b></li>`; }).join('')}</ul></section>`).join('')}
+          : `<li class="plain"><span>${esc(it.name)}</span><b class="muted">${esc(it.sets)}</b></li>`; }).join('')}</ul>
+        ${homePlanList(d, p.days.indexOf(d))}</section>`).join('')}
       <section class="pday"><h2>Backup</h2>
         <p class="muted small">Everything lives on this phone. Save a backup file now and then, and keep it somewhere safe.</p>
         <div class="row"><button class="btn ghostb" data-act="export">Save backup</button>
@@ -271,9 +327,59 @@
     </div>`;
   }
 
+  function homePlanList(d, i) {
+    const h = homeOf(d);
+    if (!h) return '';
+    return `<details class="homev"><summary>At home: ${esc(h.theme)}${h.edited ? ' <span class="muted small">(edited)</span>' : ''}</summary>
+      <ul class="plist">${h.main.map(homeItem).map(it => { const e = db.ex[it.key]; return e
+        ? `<li><a href="#/ex/${encodeURIComponent(it.key)}"><span>${esc(it.name)}</span><b>${esc(targetText(e, e))}</b></a></li>`
+        : `<li class="plain"><span>${esc(it.name)}</span><b class="muted">${esc(it.sets)}</b></li>`; }).join('')}</ul>
+      <a class="btn ghostb sm editb" href="#/homeedit/${i}">Edit home version</a></details>`;
+  }
+
+  // ---------- editing a day's home version ----------
+  const HSECS = [['warmup', 'Warm-up'], ['main', 'Main work'], ['finisher', 'Finisher / cool-down']];
+  const plainTip = s => String(s || '').replace(/<[^>]*>/g, '').replace(/&amp;/g, '&');
+  let homeDraft = null;
+  function viewHomeEdit(arg) {
+    const i = +arg, d = db.plan.days[i], h = d && homeOf(d);
+    if (!h) return `<div class="pad"><a class="back" href="#/plan">‹ Plan</a><p class="empty">${d ? 'Rest days don’t have a home version.' : 'That day isn’t in the plan any more.'}</p></div>`;
+    if (!homeDraft || homeDraft.i !== i) homeDraft = { i, theme: h.theme, tip: plainTip(h.tip), warmup: clone(h.warmup), main: clone(h.main), finisher: clone(h.finisher) };
+    const D = homeDraft;
+    const rows = sec => D[sec].map((it, n) => `
+      <div class="hrow" data-sec="${sec}">
+        <input name="n" value="${esc(it.name)}" placeholder="Exercise" aria-label="Exercise name">
+        <div class="hrow2"><input name="s" value="${esc(it.sets)}" placeholder="3 × 12" aria-label="Sets and reps">
+          <button type="button" class="icon sm" data-act="hmove" data-sec="${sec}" data-n="${n}" data-d="-1" aria-label="Move up" ${n ? '' : 'disabled'}>↑</button>
+          <button type="button" class="icon sm" data-act="hmove" data-sec="${sec}" data-n="${n}" data-d="1" aria-label="Move down" ${n < D[sec].length - 1 ? '' : 'disabled'}>↓</button>
+          <button type="button" class="icon sm del" data-act="hdel" data-sec="${sec}" data-n="${n}" aria-label="Remove ${esc(it.name || 'exercise')}">×</button></div>
+        <input name="t" value="${esc(it.note)}" placeholder="Note (optional)" aria-label="Note">
+      </div>`).join('');
+    return `<div class="pad"><a class="back" href="#/plan">‹ Plan</a>
+      <p class="eyebrow">Home version</p><h1 class="title">${esc(d.day)}</h1>
+      <p class="muted small">Used when you pick “At home” on ${esc(d.day)}. The gym plan for ${esc(d.day)} is ${esc(d.theme)}.</p>
+      <form class="form hedit" data-act="homesave" data-i="${i}">
+        <label>Name<input name="theme" value="${esc(D.theme)}"></label>
+        ${HSECS.map(([sec, title]) => `<h2 class="sec">${title}</h2>${rows(sec)}
+          <button type="button" class="btn ghostb sm" data-act="hadd" data-sec="${sec}">+ Add ${sec === 'main' ? 'an exercise' : 'an item'}</button>`).join('')}
+        <label>Tip (optional)<textarea name="tip" rows="3">${esc(D.tip)}</textarea></label>
+        <p class="muted small">Main work gets a target and the Too easy / Just right / Too hard rating. Write sets like “3 × 12”, “3 × 10 each” or “3 × 30s”. Warm-up and finisher items are tick-only.</p>
+        <button class="btn big">Save home version</button>
+      </form>
+      <div class="row gap"><button class="btn ghostb" data-act="hreset" data-i="${i}">Reset to the suggested home workout</button></div>
+    </div>`;
+  }
+  function syncDraft() {
+    const f = document.querySelector('form.hedit'); if (!f || !homeDraft) return;
+    homeDraft.theme = f.elements.theme.value; homeDraft.tip = f.elements.tip.value;
+    for (const [sec] of HSECS) homeDraft[sec] = [...f.querySelectorAll(`.hrow[data-sec="${sec}"]`)].map(r => ({
+      name: r.querySelector('[name=n]').value, sets: r.querySelector('[name=s]').value, note: r.querySelector('[name=t]').value }));
+  }
+
   function viewHow(name) {
     let it = null;
-    for (const d of db.plan.days) for (const s of ['warmup', 'main', 'finisher']) for (const x of d[s]) if (!it && x.name === name) it = x;
+    const homes = Object.values(db.home || {});
+    for (const d of db.plan.days.concat(homes)) for (const s of ['warmup', 'main', 'finisher']) for (const x of d[s] || []) if (!it && x.name === name) it = x;
     const g = guideFor(name || ''), demo = 'https://www.youtube.com/results?search_query=' + encodeURIComponent((name || '').replace(/\(.*?\)/g, '') + ' exercise how to');
     const photos = g && g.img ? `<figure class="photos">${[0, 1].map(n => `<div><img src="${esc(photoSrc(`guides/${g.img}/${n}.jpg`))}" alt="${esc(name)}: ${n ? 'end' : 'start'} position" loading="lazy" width="640" height="427"><span>${n ? 'End' : 'Start'}</span></div>`).join('')}
       ${g.photoNote ? `<figcaption>${esc(g.photoNote)}</figcaption>` : ''}</figure>` : '';
@@ -325,10 +431,10 @@
     const e = db.ex[k];
     if (!e) return `<div class="pad"><a class="back" href="#/plan">‹ Plan</a><p class="empty">That exercise isn’t in the plan any more.</p></div>`;
     const hist = [];
-    for (const s of db.sessions) for (const it of s.items) if (keyOf(it.name) === k && it.rating) hist.push({ date: s.date, it });
+    for (const s of db.sessions) for (const it of s.items) if ((it.key || keyOf(it.name)) === k && it.rating) hist.push({ date: s.date, it });
     return `<div class="pad"><a class="back" href="#/plan">‹ Plan</a>
       <h1 class="title">${esc(e.name)}</h1>
-      <p class="muted">Plan says ${esc(e.planSets)}. Next time: <b>${esc(targetText(e, e))}</b></p>
+      <p class="muted">${k.startsWith('home ') ? 'Home version. ' : ''}Plan says ${esc(e.planSets)}. Next time: <b>${esc(targetText(e, e))}</b></p>
       <a class="btn ghostb" href="#/how/${encodeURIComponent(e.name)}">How to do it</a>
       <form class="form" data-act="exsave" data-k="${esc(k)}">
         <label class="sw"><input type="checkbox" name="usesWeight" ${e.kind === 'weight' ? 'checked' : ''} ${e.kind === 'time' ? 'disabled' : ''}> Uses weight</label>
@@ -408,7 +514,7 @@
   }
   function sessionCard(s) {
     const items = s.items.filter(it => it.kind !== 'check' && !it.skipped);
-    return `<section class="hday"><h2>${esc(s.day)} <span class="muted small">${esc(s.theme || '')}</span></h2>
+    return `<section class="hday"><h2>${esc(s.day)}${s.home ? ' <span class="pill home">At home</span>' : ''} <span class="muted small">${esc(s.theme || '')}</span></h2>
       ${items.length ? `<ul class="hist">${items.map(it => `<li><span>${esc(it.name)}</span><span>${esc(targetText(it, it))}${it.sets ? ` <span class="muted small">${it.setsDone}/${it.sets} sets</span>` : ''}</span>${it.rating ? `<span class="pill ${it.rating}">${RATE[it.rating]}</span>` : '<span class="pill">Not rated</span>'}</li>`).join('')}</ul>` : s.manual ? '<p class="muted">Marked as done.</p>' : ''}
       ${s.checks ? `<p class="muted small">${s.checks} warm-up / cool-down item${s.checks === 1 ? '' : 's'} ticked</p>` : ''}
       <button class="linkbtn" data-act="delsession" data-id="${esc(s.id)}">Delete</button></section>`;
@@ -456,6 +562,29 @@
     if (act === 'day') {
       if (!db.active || db.active.date !== today()) db.active = { date: today(), view: 0, days: {} };
       db.active.view = +b.dataset.i; save(); render(); window.scrollTo(0, 0); return;
+    }
+    if (act === 'where') {
+      const st = stFor(), home = b.dataset.m === 'home';
+      if (!!st.home === home) return;
+      const other = st.other || { checks: {}, items: {} };  // gym and home progress are kept apart
+      st.other = { checks: st.checks, items: st.items };
+      st.checks = other.checks; st.items = other.items; st.home = home;
+      save(); rerender(); return;
+    }
+    if (act === 'hadd' || act === 'hdel' || act === 'hmove') {
+      syncDraft(); const list = homeDraft[b.dataset.sec], n = +b.dataset.n;
+      if (act === 'hadd') list.push({ name: '', sets: b.dataset.sec === 'main' ? '3 × 12' : '', note: '' });
+      else if (act === 'hdel') list.splice(n, 1);
+      else { const j = n + +b.dataset.d; if (j >= 0 && j < list.length) [list[n], list[j]] = [list[j], list[n]]; }
+      rerender();
+      if (act === 'hadd') { const r = document.querySelectorAll(`.hrow[data-sec="${b.dataset.sec}"] [name=n]`); if (r.length) r[r.length - 1].focus(); }
+      return;
+    }
+    if (act === 'hreset') {
+      const i = +b.dataset.i, d = db.plan.days[i], L = suggestHome(db.plan.days)[i];
+      if (!L) return;
+      if (!b.dataset.armed) { b.dataset.armed = '1'; b.textContent = 'Tap again to reset ' + d.day; return; }
+      db.home[keyOf(d.day)] = fromLib(L, d); ensureHome(); homeDraft = null; save(); toast(d.day + '’s home version reset'); rerender(); return;
     }
     if (act === 'check') { const st = stFor(); st.checks[b.dataset.id] = !st.checks[b.dataset.id]; save(); rerender(); return; }
     if (act === 'set') return withItem(k, (e, x) => { x.done[+b.dataset.n] = !x.done[+b.dataset.n]; });
@@ -521,12 +650,22 @@
       catch (err) { toast(err.message); }
     });
     if (act === 'restore' && t.files[0]) readFile(t.files[0]).then(txt => {
-      try { const d = JSON.parse(txt); if (!d.plan || !d.ex || !Array.isArray(d.sessions)) throw new Error(); db = d; save(); toast('Backup restored'); render(); }
+      try { const d = JSON.parse(txt); if (!d.plan || !d.ex || !Array.isArray(d.sessions)) throw new Error(); db = d; db.swaps = db.swaps || {}; ensureHome(); save(); toast('Backup restored'); render(); }
       catch (err) { toast('That isn’t a backup file from this app.'); }
     });
   });
   document.addEventListener('submit', ev => {
-    const f = ev.target; if (f.dataset.act !== 'exsave') return; ev.preventDefault();
+    const f = ev.target;
+    if (f.dataset.act === 'homesave') {
+      ev.preventDefault(); syncDraft();
+      const i = +f.dataset.i, d = db.plan.days[i], D = homeDraft, tidy = l => l.map(x => ({ name: x.name.trim(), sets: x.sets.trim(), note: x.note.trim() })).filter(x => x.name);
+      const main = tidy(D.main);
+      if (!main.length) { toast('Add at least one main exercise.'); return; }
+      const old = db.home[keyOf(d.day)] || {};
+      db.home[keyOf(d.day)] = Object.assign({}, old, { forTheme: d.theme, edited: true, theme: D.theme.trim() || 'At home', tip: D.tip.trim(), warmup: tidy(D.warmup), main, finisher: tidy(D.finisher) });
+      ensureHome(); homeDraft = null; save(); toast('Home version saved'); location.hash = '#/plan'; return;
+    }
+    if (f.dataset.act !== 'exsave') return; ev.preventDefault();
     const e = db.ex[f.dataset.k], fd = new FormData(f), num = n => parseFloat(String(fd.get(n) || '').replace(',', '.'));
     if (e.kind === 'time') { if (num('secs') > 0) e.secs = Math.round(num('secs')); }
     else {
@@ -544,6 +683,7 @@
   window.addEventListener('scroll', () => { scrolls[lastHash] = window.scrollY; }, { passive: true });
   window.addEventListener('hashchange', () => {
     const back = /^#\/(how|swap)\//.test(lastHash); lastHash = location.hash;
+    if (!/^#\/homeedit\//.test(location.hash)) homeDraft = null;
     render(); window.scrollTo(0, back ? (scrolls[location.hash] || 0) : 0);
   });
   load(); save(); render();
