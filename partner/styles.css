@@ -168,3 +168,19 @@ h2.sec .small{letter-spacing:0;text-transform:none}
 .card.alt.on{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
 .btn.sm{min-height:44px;padding:0 14px;font-size:15px}
 .plist small{display:block;font-size:12px}
+/* Gym / home switch and the home-version editor */
+.where{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;margin:0 0 8px;border:1.5px solid var(--line);border-radius:14px;background:var(--surface)}
+.wb{min-height:44px;border:0;border-radius:10px;background:transparent;font-weight:700;font-size:15px;color:var(--mute);cursor:pointer}
+.wb.on{background:var(--accent);color:var(--accentink)}
+.wherenote{margin:0 0 12px}
+.pill.home{background:var(--accentsoft);color:var(--accent);font-size:11px;vertical-align:middle}
+.homev{margin-top:8px}
+.homev summary{cursor:pointer;font-weight:600;font-size:14px;min-height:44px;display:flex;align-items:center;color:var(--accent)}
+.homev .editb{margin-top:8px}
+.hrow{display:flex;flex-direction:column;gap:6px;padding:10px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+.hrow2{display:flex;gap:6px;align-items:center}
+.hrow2 input{flex:1}
+.form .hrow input:not([type=checkbox]){min-height:44px;font-size:16px}
+.hrow .del{color:var(--hard)}
+.form textarea{border-radius:10px;border:1.5px solid var(--line);background:var(--surface);padding:10px 12px;font:inherit;color:inherit;resize:vertical}
+.form .btn.sm{align-self:flex-start}
