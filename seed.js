@@ -1,12 +1,12 @@
-// Starting data: the exercise library and Max's 4 gym sessions.
+// Starting data: the exercise library and Max's 5 gym sessions (plan v2).
 // Everything here is copied into the app's own storage on first run and is fully editable afterwards.
 'use strict';
 
-const MUSCLES = ['chest', 'back', 'shoulders', 'rear delts', 'biceps', 'triceps', 'forearms',
+const MUSCLES = ['chest', 'back', 'traps', 'shoulders', 'rear delts', 'biceps', 'triceps', 'forearms',
   'quads', 'hamstrings', 'glutes', 'calves', 'adductors', 'core'];
 
 const MUSCLE_GROUPS = {
-  chest: 'chest', back: 'back', shoulders: 'shoulders', 'rear delts': 'shoulders',
+  chest: 'chest', back: 'back', traps: 'back', shoulders: 'shoulders', 'rear delts': 'shoulders',
   biceps: 'arms', triceps: 'arms', forearms: 'arms', quads: 'legs', hamstrings: 'legs',
   glutes: 'legs', calves: 'legs', adductors: 'legs', core: 'core'
 };
@@ -28,7 +28,7 @@ const SEED_EXERCISES = [
   ['weighted-dip', 'Weighted dip', 'added', 'bodyweight', 'triceps', ['chest', 'shoulders'], false, [], 1.25, true],
   ['weighted-dip-chest', 'Weighted dip, chest lean', 'added', 'bodyweight', 'chest', ['triceps', 'shoulders'], false, [], 1.25, true],
   ['incline-db-curl', 'Incline dumbbell curl', 'weight', 'dumbbell', 'biceps', [], true, [], 2],
-  ['face-pull', 'Face pull', 'weight', 'cable', 'rear delts', ['back'], false, ['Longevity'], 2.5],
+  ['face-pull', 'Face pull', 'weight', 'cable', 'rear delts', ['back', 'traps'], false, ['Longevity'], 2.5],
   ['lateral-raise', 'Lateral raise', 'weight', 'dumbbell', 'shoulders', [], false, [], 2],
   ['hanging-knee-raise', 'Hanging knee raise', 'reps', 'bodyweight', 'core', [], false, [], 0],
   ['l-sit', 'L-sit hold', 'time', 'bodyweight', 'core', [], false, [], 0],
@@ -43,11 +43,14 @@ const SEED_EXERCISES = [
   ['single-arm-db-row', 'Single-arm dumbbell row', 'weight', 'dumbbell', 'back', ['biceps'], true, [], 2],
   ['banded-external-rotation', 'Banded external rotation', 'reps', 'band', 'rear delts', [], true, ['Longevity'], 0],
   ['bench-press', 'Bench press', 'weight', 'barbell', 'chest', ['triceps', 'shoulders'], false, [], 2.5],
-  ['deadlift', 'Deadlift', 'weight', 'barbell', 'hamstrings', ['glutes', 'back'], false, [], 5],
+  ['deadlift', 'Deadlift', 'weight', 'barbell', 'hamstrings', ['glutes', 'back', 'traps'], false, [], 5],
   ['overhead-press', 'Overhead press', 'weight', 'barbell', 'shoulders', ['triceps'], false, [], 2.5],
   ['plank', 'Plank', 'time', 'bodyweight', 'core', [], false, [], 0],
   ['dead-bug', 'Dead bug', 'reps', 'bodyweight', 'core', [], false, [], 0],
   ['side-plank', 'Side plank', 'time', 'bodyweight', 'core', [], true, [], 0],
+  ['cable-flexion-row', 'Cable flexion row', 'weight', 'cable', 'back', ['biceps'], false, [], 2.5],
+  ['hip-abduction', 'Hip abduction machine', 'weight', 'machine', 'glutes', [], false, [], 2.5],
+  ['reverse-preacher-curl', 'Reverse-grip preacher curl', 'weight', 'barbell', 'biceps', ['forearms'], false, [], 2.5],
   ['mobility-block', 'Mobility block', 'check', 'other', null, [], false, ['Longevity'], 0],
   ['run', 'Run', 'distance', 'other', null, [], false, [], 0],
   // Common lifts beyond the plan
@@ -75,7 +78,7 @@ const SEED_EXERCISES = [
   ['cable-curl', 'Cable curl', 'weight', 'cable', 'biceps', [], false, [], 2.5],
   ['triceps-pushdown', 'Triceps pushdown', 'weight', 'cable', 'triceps', [], false, [], 2.5],
   ['skull-crusher', 'Skull crusher', 'weight', 'barbell', 'triceps', [], false, [], 2.5],
-  ['shrug', 'Shrug', 'weight', 'dumbbell', 'back', ['forearms'], false, [], 2],
+  ['shrug', 'Dumbbell shrug', 'weight', 'dumbbell', 'traps', ['forearms'], false, [], 2],
   ['cable-crunch', 'Cable crunch', 'weight', 'cable', 'core', [], false, [], 2.5],
   ['ab-wheel', 'Ab wheel rollout', 'reps', 'other', 'core', [], false, [], 0],
   ['farmer-carry', 'Farmer carry', 'time', 'dumbbell', 'forearms', ['core', 'back'], false, [], 0]
@@ -94,36 +97,51 @@ function t(ex, sets, lo, hi, more = {}) {
   return Object.assign({ ex, alts: [], ss: false, section: 'main', sets, lo, hi, perSide: false, rest: 90 }, more);
 }
 
+// Plan version: bump when the starting sessions change, so existing installs can be offered the new plan.
+const PLAN_VERSION = 2;
+
+// Gym 1-5. Ids are kept stable for past workouts: tpl-4 was the long session (now Gym 5), tpl-5 is the new Gym 4.
 function seedTemplates() {
   const ss = { ss: true };
   const list = [
-    { name: 'Gym 1', subtitle: 'Upper, back & arms', durMin: 35, durMax: 35, items: [
+    { id: 'tpl-1', name: 'Gym 1', subtitle: 'Upper, back & arms', durMin: 35, durMax: 35, items: [
       t('weighted-pull-up', 4, 6, 8, { rest: 120 }),
-      t('oh-cable-triceps-ext', 4, 10, 12, ss),
+      t('oh-cable-triceps-ext', 3, 10, 12, ss),
       t('weighted-dip', 3, 8, 10, { rest: 120 }),
       t('incline-db-curl', 3, 10, 12, ss),
-      t('face-pull', 3, 15, 15),
-      t('lateral-raise', 3, 12, 15, ss),
+      t('face-pull', 4, 15, 15),
+      t('lateral-raise', 4, 12, 15, ss),
       t('hanging-knee-raise', 2, null, null, { section: 'finisher', alts: ['l-sit'] })
     ] },
-    { name: 'Gym 2', subtitle: 'Lower & core', durMin: 35, durMax: 35, items: [
+    { id: 'tpl-2', name: 'Gym 2', subtitle: 'Lower & core', durMin: 35, durMax: 40, items: [
+      t('leg-curl', 3, 12, 12),
       t('bulgarian-split-squat', 4, 8, 8, { perSide: true, rest: 120 }),
-      t('standing-calf-raise', 4, 12, 15, ss),
-      t('romanian-deadlift', 3, 8, 10, { rest: 120 }),
-      t('leg-extension', 3, 12, 15, ss),
-      t('copenhagen-plank', 3, 20, 30, { perSide: true }),
-      t('decline-sit-up', 3, 12, 12, ss)
+      t('leg-extension', 3, 12, 15),
+      t('hip-abduction', 3, 12, 15, ss),
+      t('standing-calf-raise', 4, 12, 15),
+      t('decline-sit-up', 3, 12, 12, ss),
+      t('copenhagen-plank', 2, 20, 30, { section: 'finisher', perSide: true, rest: 45 })
     ] },
-    { name: 'Gym 3', subtitle: 'Upper, chest & back', durMin: 35, durMax: 35, items: [
+    { id: 'tpl-3', name: 'Gym 3', subtitle: 'Upper, chest & back', durMin: 35, durMax: 35, items: [
       t('incline-bench', 4, 6, 8, { rest: 120 }),
-      t('seated-cable-row', 4, 10, 12, ss),
+      t('cable-flexion-row', 4, 10, 12, ss),
       t('weighted-dip-chest', 3, 8, 10, { rest: 120 }),
-      t('single-arm-db-row', 3, 10, 12, { ss: true, perSide: true }),
+      t('seated-cable-row', 3, 10, 12, ss),
       t('oh-cable-triceps-ext', 3, 12, 12),
-      t('incline-db-curl', 3, 10, 12, ss),
+      t('reverse-preacher-curl', 3, 10, 12, ss),
       t('banded-external-rotation', 2, 15, 15, { section: 'finisher', perSide: true, rest: 45 })
     ] },
-    { name: 'Gym 4', subtitle: 'Long session, full body', durMin: 60, durMax: 90, items: [
+    { id: 'tpl-5', name: 'Gym 4', subtitle: 'Glutes, hamstrings, chest, delts & traps', durMin: 40, durMax: 45, items: [
+      t('hip-thrust', 4, 8, 10, { rest: 120 }),
+      t('cable-fly', 3, 12, 15, ss),
+      t('leg-curl', 4, 10, 12),
+      t('rear-delt-fly', 4, 15, 15, ss),
+      t('back-squat', 3, 8, 10, { rest: 150 }),
+      t('lateral-raise', 4, 12, 15, ss),
+      t('seated-calf-raise', 4, 12, 15),
+      t('shrug', 4, 10, 12, ss)
+    ] },
+    { id: 'tpl-4', name: 'Gym 5', subtitle: 'Long session, full body', durMin: 60, durMax: 90, items: [
       t('bench-press', 4, 5, 6, { rest: 150 }),
       t('weighted-pull-up', 4, 6, 8, { rest: 150 }),
       t('bulgarian-split-squat', 3, 8, 8, { perSide: true, rest: 120 }),
@@ -132,6 +150,7 @@ function seedTemplates() {
       t('oh-cable-triceps-ext', 3, 12, 12),
       t('incline-db-curl', 3, 12, 12, ss),
       t('standing-calf-raise', 3, 15, 15),
+      t('shrug', 3, 10, 12, ss),
       t('plank', 2, 30, 45, { section: 'circuit', rest: 0 }),
       t('dead-bug', 2, 10, 10, { section: 'circuit', ss: true, rest: 0 }),
       t('side-plank', 2, 20, 30, { section: 'circuit', ss: true, perSide: true, rest: 60 }),
@@ -139,7 +158,16 @@ function seedTemplates() {
         checklist: ['Couch stretch', '90/90 hips', 'T-spine rotations', 'Shoulder CARs'] })
     ] }
   ];
-  return list.map((tp, i) => Object.assign({ id: 'tpl-' + (i + 1), notes: '' }, tp, {
-    items: tp.items.map((it, j) => Object.assign({ id: 'ti-' + (i + 1) + '-' + j }, it))
+  // Item ids follow the template id, so saved either/or choices (e.g. RDL instead of deadlift) carry over.
+  return list.map(tp => Object.assign({ notes: '' }, tp, {
+    items: tp.items.map((it, j) => Object.assign({ id: 'ti-' + tp.id.slice(4) + '-' + j }, it))
   }));
 }
+
+// Library fixes that came with plan v2. Each applies only if that exercise still has its original v1 values,
+// so anything Max edited himself is left alone.
+const PLAN2_LIBRARY_FIXES = [
+  { id: 'shrug', from: { primary: 'back', name: 'Shrug' }, to: { primary: 'traps', name: 'Dumbbell shrug' } },
+  { id: 'face-pull', from: { secondary: ['back'] }, to: { secondary: ['back', 'traps'] } },
+  { id: 'deadlift', from: { secondary: ['glutes', 'back'] }, to: { secondary: ['glutes', 'back', 'traps'] } }
+];

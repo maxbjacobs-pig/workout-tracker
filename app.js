@@ -1,7 +1,7 @@
 // Workout tracker v1: single-user, offline, data stored on the phone (IndexedDB).
 'use strict';
 {
-const APP_VERSION = '1.0.0';
+const APP_VERSION = '1.1.0';
 const DAY = 864e5;
 const RPES = [6, 7, 7.5, 8, 8.5, 9, 9.5, 10];
 const HINT_RPE = 8.5; // last session at or below this RPE (and inside the rep range) → suggest adding weight
@@ -63,11 +63,37 @@ window.addEventListener('pagehide', () => { if (saveTimer) flush(); });
 function freshState() {
   return {
     v: 1, exercises: seedExercises(), templates: seedTemplates(), workouts: [], active: null, bodyweight: [],
-    settings: { next: 'tpl-1', choices: {}, lastExport: null, remindExport: true }
+    settings: { next: 'tpl-1', choices: {}, lastExport: null, remindExport: true, planVersion: PLAN_VERSION, planDismissed: false }
   };
 }
 function snapshot(label) { UI.undo = { json: JSON.stringify(S), label }; }
 function undo() { if (!UI.undo) return; S = JSON.parse(UI.undo.json); UI.undo = null; save(); hideToast(); render(); }
+
+// ---------- plan updates ----------
+// Swaps in the newest starting sessions. Only templates and the exercise library change:
+// logged workouts, sets and bodyweight are never touched. The old sessions are kept in S.planBackup for undo.
+const planUpdateAvailable = () => (S.settings.planVersion || 1) < PLAN_VERSION;
+function applyPlanUpdate() {
+  S.planBackup = { at: Date.now(), from: S.settings.planVersion || 1, next: S.settings.next,
+    templates: JSON.parse(JSON.stringify(S.templates)) };
+  const have = new Set(S.exercises.map(e => e.id));
+  seedExercises().forEach(e => { if (!have.has(e.id)) S.exercises.push(e); });
+  PLAN2_LIBRARY_FIXES.forEach(f => {
+    const e = S.exercises.find(x => x.id === f.id); if (!e) return;
+    Object.keys(f.from).forEach(k => { if (JSON.stringify(e[k]) === JSON.stringify(f.from[k])) e[k] = JSON.parse(JSON.stringify(f.to[k])); });
+  });
+  const seeded = seedTemplates(), ids = new Set(seeded.map(t => t.id));
+  S.templates = seeded.concat(S.templates.filter(t => !ids.has(t.id))); // sessions you added yourself stay, after Gym 5
+  const old = S.settings.next;
+  S.settings.next = old === 'tpl-4' ? 'tpl-5' : (S.templates.some(t => t.id === old) ? old : 'tpl-1'); // after Gym 3 comes the new Gym 4
+  S.settings.planVersion = PLAN_VERSION; S.settings.planDismissed = false;
+  flush();
+}
+function undoPlanUpdate() {
+  const b = S.planBackup; if (!b) return;
+  S.templates = b.templates; S.settings.next = b.next; S.settings.planVersion = b.from; S.settings.planDismissed = true;
+  delete S.planBackup; flush();
+}
 
 // ---------- data helpers ----------
 const exMap = () => { const m = {}; S.exercises.forEach(e => m[e.id] = e); return m; };
@@ -366,6 +392,8 @@ function vToday() {
   if (S.active) { const st = workoutStats(S.active); h += `<a class="resume" href="#/active"><span>Resume ${esc(S.active.name)}</span><b data-elapsed>${st.mins} min</b></a>`; }
   const needExport = S.settings.remindExport && S.workouts.length && (!S.settings.lastExport || Date.now() - S.settings.lastExport > 7 * DAY);
   if (needExport) h += `<div class="notice"><span>Your data only lives on this phone. Last backup: ${S.settings.lastExport ? ago(S.settings.lastExport) : 'never'}.</span><button class="btn sm" data-act="export-json">Back up now</button></div>`;
+  if (planUpdateAvailable() && !S.settings.planDismissed) h += `<div class="notice plan"><span><b>New 5-day plan ready.</b> Gyms 1 to 5 with your changes. It only replaces the sessions in your plan; every logged workout and set stays as it is.</span>
+    <span class="acts"><button class="btn sm" data-act="plan-update" data-confirm="Tap again to update">Update plan</button><button class="btn sm ghostb" data-act="plan-later">Not now</button></span></div>`;
   h += `<h1 class="title">Today</h1>`;
   if (next) h += `<section class="next"><div class="kicker">Next up</div><h2>${esc(next.name)}</h2><p>${esc(next.subtitle)}</p>
     <div class="meta"><span>${dur(next)}</span><span>${plural(next.items.length, 'exercise')}</span><span>Last: ${lastDone(next.id)}</span></div>
@@ -616,6 +644,8 @@ function vPlan() {
       <div class="row">${S.settings.next === t.id ? '<span class="tag pri">Next up</span>' : `<button class="btn sm ghostb" data-act="set-next" data-id="${t.id}">Make next</button>`}
       <button class="icon" data-act="tpl-up" data-id="${t.id}" ${i === 0 ? 'disabled' : ''} aria-label="Move up">↑</button><button class="icon" data-act="tpl-down" data-id="${t.id}" ${i === tps.length - 1 ? 'disabled' : ''} aria-label="Move down">↓</button></div></div>`).join('')}
     ${tps.length ? '' : '<p class="empty">No sessions in your plan. Add one below.</p>'}
+    ${planUpdateAvailable() ? `<div class="notice plan"><span>A new 5-day plan (Gyms 1 to 5) is available. Logged workouts are not affected.</span><button class="btn sm" data-act="plan-update" data-confirm="Tap again to update">Switch to it</button></div>` : ''}
+    ${S.planBackup ? `<p class="muted small">Plan updated ${ago(S.planBackup.at)}. Your previous sessions are saved.</p><div class="row gap"><button class="btn sm ghostb" data-act="plan-undo" data-confirm="Tap again to go back">Go back to my previous plan</button></div>` : ''}
     <div class="row gap"><button class="btn" data-act="tpl-new">Add session</button></div></div>`;
 }
 function vTemplate(r) {
@@ -834,6 +864,9 @@ document.addEventListener('click', ev => {
     case 'ti-alt-add': { const f = tplItem(id); UI.pick = { mode: 't-alt', tid: f.t.id, item: id, title: 'Add an either/or option', back: location.hash }; UI.q = ''; go('#/pick'); break; }
     case 'ti-swap': { const f = tplItem(id); UI.pick = { mode: 't-swap', tid: f.t.id, item: id, title: 'Change exercise', back: location.hash }; UI.q = ''; go('#/pick'); break; }
     case 'ti-add': UI.pick = { mode: 't-add', tid: id, title: 'Add to ' + S.templates.find(t => t.id === id).name, back: location.hash }; UI.q = ''; go('#/pick'); break;
+    case 'plan-update': applyPlanUpdate(); go('#/plan'); toast('Plan updated to Gyms 1 to 5. Your history is unchanged'); break;
+    case 'plan-later': S.settings.planDismissed = true; save(); rerender(); toast('You can switch later from the Plan tab'); break;
+    case 'plan-undo': undoPlanUpdate(); rerender(); toast('Previous plan restored'); break;
     case 'export-json': exportJSON(); break;
     case 'export-csv': exportCSV(); break;
     case 'bw-del': S.bodyweight = S.bodyweight.filter(x => String(x.t) !== id); save(); rerender(); break;
@@ -922,6 +955,7 @@ function restore(file) {
     try {
       const d = JSON.parse(r.result);
       if (!d || !Array.isArray(d.exercises) || !Array.isArray(d.workouts) || !Array.isArray(d.templates)) throw new Error('not a workout backup');
+      if (d.settings && d.settings.planVersion == null) d.settings.planVersion = 1;
       snapshot(); S = Object.assign(freshState(), d); S.settings = Object.assign(freshState().settings, d.settings || {});
       flush(); go('#/today'); toast(`Restored ${plural(S.workouts.length, 'workout')}`, true);
     } catch (e) { toast('Could not restore: ' + e.message); }
@@ -942,6 +976,7 @@ async function boot() {
   await Store.open();
   try { S = await Store.get(); } catch (e) { S = null; }
   if (!S) { S = freshState(); flush(); }
+  if (S.settings && S.settings.planVersion == null) S.settings.planVersion = 1; // saved before plan versions existed
   S.settings = Object.assign(freshState().settings, S.settings || {});
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().then(p => UI.persisted = p).catch(() => {});
   if (Store.mode === 'memory') setTimeout(() => toast('Storage is blocked here, so nothing will be kept after closing'), 500);
