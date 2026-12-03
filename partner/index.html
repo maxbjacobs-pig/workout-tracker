@@ -13,6 +13,15 @@
 <body>
 <main id="view"><div class="pad"><h1 class="title">Loading…</h1></div></main>
 <div id="toast" class="toast" hidden role="status"></div>
+<dialog id="cheer" class="cheer" aria-labelledby="cheer-title">
+  <form method="dialog">
+    <div class="cheer-emoji" aria-hidden="true">💪</div>
+    <h2 id="cheer-title">Work it girl!</h2>
+    <p>Don’t forget to have a protein shake after every workout 🥤</p>
+    <p class="muted small">Today’s workout is saved to History.</p>
+    <button class="btn" value="ok" autofocus>Will do!</button>
+  </form>
+</dialog>
 <nav class="tabs" aria-label="Main">
   <a href="#/today" data-tab="today"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11h3v2H4zM17 11h3v2h-3zM7 7h2v10H7zM15 7h2v10h-2zM9 11h6v2H9z"/></svg>Today</a>
   <a href="#/plan" data-tab="plan"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14v2H5zM5 11h14v2H5zM5 17h9v2H5z"/></svg>Plan</a>

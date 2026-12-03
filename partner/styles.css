@@ -184,3 +184,12 @@ h2.sec .small{letter-spacing:0;text-transform:none}
 .hrow .del{color:var(--hard)}
 .form textarea{border-radius:10px;border:1.5px solid var(--line);background:var(--surface);padding:10px 12px;font:inherit;color:inherit;resize:vertical}
 .form .btn.sm{align-self:flex-start}
+.cheer{border:0;padding:0;background:transparent;max-width:min(360px,calc(100vw - 32px));width:100%}
+.cheer::backdrop{background:rgba(0,0,0,.5)}
+.cheer form{background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:20px;padding:24px 20px 20px;text-align:center;animation:cheerin .25s ease-out}
+.cheer h2{margin:4px 0 8px;font-size:26px;color:var(--accent)}
+.cheer p{margin:0 0 10px}
+.cheer .btn{width:100%;min-height:54px;font-size:17px;margin-top:8px}
+.cheer-emoji{font-size:48px;line-height:1}
+@keyframes cheerin{from{transform:scale(.9);opacity:0}to{transform:none;opacity:1}}
+@media (prefers-reduced-motion:reduce){.cheer form{animation:none}}

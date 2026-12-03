@@ -31,6 +31,12 @@
   const niceDate = iso => new Date(iso + 'T12:00:00').toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short' });
   const tipHtml = s => esc(String(s || '').replace(/<(?!\/?strong>)[^>]*>/g, '')).replace(/&lt;(\/?)strong&gt;/g, '<$1strong>');
   const careRe = /elbow|grip|wrist|forearm|physio|tendon|lumbar|arch|straps?\b/i;
+  function cheer() {  // finish-workout pop-up; falls back to a toast where <dialog> isn't supported
+    const d = document.getElementById('cheer');
+    if (!d || typeof d.showModal !== 'function') { toast('Saved. Work it girl! Don’t forget your protein shake.'); return; }
+    if (!d.open) d.showModal();
+  }
+  document.getElementById('cheer')?.addEventListener('click', ev => { if (ev.target === ev.currentTarget) ev.currentTarget.close(); });  // tap outside to close
   let toastTimer;
   function toast(msg) { const t = document.getElementById('toast'); t.textContent = msg; t.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, 2600); }
 
@@ -604,7 +610,7 @@
     }
     if (act === 'finish') {
       const i = curDay();
-      if (archive(db.active, i)) { save(); toast('Saved. Nice work!'); calMonth = null; calSel = null; location.hash = '#/history'; render(); }
+      if (archive(db.active, i)) { save(); calMonth = null; calSel = null; location.hash = '#/history'; render(); cheer(); }
       return;
     }
     if (act === 'useplan') {
