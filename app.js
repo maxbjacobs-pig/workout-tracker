@@ -1,7 +1,7 @@
 // Workout tracker v1: single-user, offline, data stored on the phone (IndexedDB).
 'use strict';
 {
-const APP_VERSION = '1.1.0';
+const APP_VERSION = '1.2.0';
 const DAY = 864e5;
 const RPES = [6, 7, 7.5, 8, 8.5, 9, 9.5, 10];
 const HINT_RPE = 8.5; // last session at or below this RPE (and inside the rep range) → suggest adding weight
@@ -99,7 +99,13 @@ function undoPlanUpdate() {
 const exMap = () => { const m = {}; S.exercises.forEach(e => m[e.id] = e); return m; };
 let EX = {};
 const ex = id => EX[id] || { id, name: '(deleted exercise)', loadType: 'weight', secondary: [], tags: [], step: 2.5, primary: null };
-const finished = () => S.workouts.filter(w => w.endedAt).sort((a, b) => b.startedAt - a.startedAt);
+// Newest first. Cached because imported history can hold hundreds of workouts and this runs for every set shown.
+let finCache = { arr: null, len: -1, list: [] };
+const finished = () => {
+  if (finCache.arr !== S.workouts || finCache.len !== S.workouts.length)
+    finCache = { arr: S.workouts, len: S.workouts.length, list: S.workouts.filter(w => w.endedAt).sort((a, b) => b.startedAt - a.startedAt) };
+  return finCache.list;
+};
 const working = it => (it.sets || []).filter(s => s.done && !s.warmup);
 const isLift = e => e.loadType === 'weight' || e.loadType === 'added';
 const e1rmRaw = (w, r) => (w || 0) * (1 + (r || 0) / 30);
@@ -365,10 +371,10 @@ function render() {
   let html;
   try {
     html = ({ today: vToday, active: vActive, edit: vEdit, plan: vPlan, template: vTemplate, exercises: vExercises, pick: vPick,
-      exercise: vExercise, exedit: vExEdit, history: vHistory, workout: vSummary, more: vMore }[r.name] || vToday)(r);
+      exercise: vExercise, exedit: vExEdit, history: vHistory, workout: vSummary, more: vMore, import: vImport }[r.name] || vToday)(r);
   } catch (err) { console.error(err); html = `<div class="pad"><h1>Something went wrong</h1><p class="muted">${esc(err.message)}</p><a class="btn" href="#/today">Back to Today</a></div>`; }
   v.innerHTML = html;
-  const tab = { today: 'today', active: 'today', plan: 'plan', template: 'plan', exercises: 'exercises', exercise: 'exercises', exedit: 'exercises', pick: '', history: 'history', workout: 'history', edit: 'history', more: 'more' }[r.name];
+  const tab = { today: 'today', active: 'today', plan: 'plan', template: 'plan', exercises: 'exercises', exercise: 'exercises', exedit: 'exercises', pick: '', history: 'history', workout: 'history', edit: 'history', more: 'more', import: 'more' }[r.name];
   document.querySelectorAll('.tabs a').forEach(a => a.classList.toggle('on', a.dataset.tab === tab));
   document.body.classList.toggle('in-workout', r.name === 'active');
   if (key !== lastRouteKey) window.scrollTo(0, UI.scroll[key] || 0);
@@ -556,7 +562,7 @@ function vSummary(r) {
 
 // ----- History -----
 function vHistory() {
-  const ws = finished();
+  const all = finished(), ws = all.slice(0, UI.histN || 60);
   let h = `<div class="pad"><h1 class="title">History</h1>`;
   if (!ws.length) return h + `<p class="empty">Finished workouts appear here, newest first.</p></div>`;
   let wk = null;
@@ -566,6 +572,7 @@ function vHistory() {
     const st = workoutStats(w), prs = prsIn(w).length;
     h += `<a class="hrow" href="#/workout/${w.id}"><div><b>${esc(w.name)}</b><span>${fmtDate(w.startedAt, { weekday: 'short', day: 'numeric', month: 'short' })} · ${st.mins} min · ${plural(st.sets, 'set')}${st.vol ? ' · ' + st.vol.toLocaleString('en-AU') + ' kg' : ''}</span></div>${prs ? `<em class="badge up">${prs} PR</em>` : ''}</a>`;
   });
+  if (all.length > ws.length) h += `<div class="row gap"><button class="btn ghostb" data-act="hist-more">Show older (${all.length - ws.length} more)</button></div>`;
   return h + '</div>';
 }
 
@@ -689,9 +696,123 @@ function vMore() {
       <div class="row gap"><button class="btn" data-act="export-json">Export backup (JSON)</button><button class="btn ghostb" data-act="export-csv">Export sets (CSV)</button></div>
       <label class="btn ghostb file">Restore from backup<input type="file" id="restore" accept="application/json,.json"></label>
       <label class="check sm"><input type="checkbox" data-act="remind" ${S.settings.remindExport ? 'checked' : ''}><span>Remind me weekly to back up</span></label></section>
+    <section class="panel"><h2>Import from previous app</h2><p class="muted small">Bring in your workout history from your old app's export (.xlsx or .csv, one row per set). You see a preview first, and nothing is saved until you confirm. Workouts already in this app are never changed.</p>
+      <label class="btn ghostb file">${UI.impBusy ? 'Reading file…' : 'Choose export file'}<input type="file" id="import-file" accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label></section>
     <section class="panel"><h2>About</h2><p class="muted small">Workout tracker ${APP_VERSION}. Storage: ${{ idb: 'on this phone (IndexedDB)', local: 'on this phone (local storage)', memory: 'not available here, nothing will be kept after closing' }[Store.mode]}${UI.persisted === true ? ', protected from automatic clearing' : ''}. ${S.workouts.length} workouts, ${S.exercises.length} exercises.</p>
       <p class="muted small">Install: in Chrome, open the menu and tap "Add to home screen" or "Install app".</p>
       <button class="btn danger ghostb" data-act="reset" data-confirm="Erase all data on this phone? Export first">Erase all data</button></section></div>`;
+}
+
+// ----- Import from previous app -----
+// Old-app names that are the same movement and equipment as an exercise already in the library.
+const IMPORT_ALIASES = {
+  'plank': 'plank', 'face pull': 'face-pull', 'lateral raise dumbbell': 'lateral-raise', 'bench press barbell': 'bench-press',
+  'incline bench press barbell': 'incline-bench', 'overhead press barbell': 'overhead-press', 'bent over row barbell': 'barbell-row',
+  'squat barbell': 'back-squat', 'bench press dumbbell': 'db-bench', 'incline bench press dumbbell': 'incline-db-press',
+  'shoulder press dumbbell': 'db-shoulder-press', 'bicep curl barbell': 'barbell-curl', 'bicep curl cable': 'cable-curl',
+  'triceps pushdown': 'triceps-pushdown', 'skullcrusher barbell': 'skull-crusher', 'shrug dumbbell': 'shrug',
+  'standing calf raise machine': 'standing-calf-raise', 'leg extension machine': 'leg-extension', 'seated calf raise': 'seated-calf-raise',
+  'seated calf raise machine': 'seated-calf-raise', 'hip adduction machine': 'hip-adduction', 'hip abduction machine': 'hip-abduction',
+  'lat pulldown cable': 'lat-pulldown', 'chin up': 'chin-up', 'pull up': 'pull-up', 'push up': 'push-up',
+  'bulgarian split squat dumbbell': 'bulgarian-split-squat', 'lying leg curl machine': 'leg-curl', 'leg press machine': 'leg-press',
+  'hip thrust barbell': 'hip-thrust', 'deadlift barbell': 'deadlift', 'romanian deadlift barbell': 'romanian-deadlift',
+  'goblet squat': 'goblet-squat', 'hammer curl dumbbell': 'hammer-curl', 'dumbbell row': 'single-arm-db-row',
+  'seated cable row v grip cable': 'seated-cable-row', 'treadmill': 'run', 'running': 'run', 'run': 'run'
+};
+const normName = s => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+function autoMatch(name) {
+  const k = normName(name);
+  const byName = S.exercises.find(e => normName(e.name) === k || (e.importNames || []).some(x => normName(x) === k));
+  if (byName) return byName.id;
+  const a = IMPORT_ALIASES[k]; return a && EX[a] ? a : '__new';
+}
+async function readImport(file) {
+  if (!file) return;
+  UI.impBusy = true; rerender();
+  try {
+    const data = await WTImport.read(file);
+    if (!data.workouts.length) throw new Error('no workouts found in this file');
+    const map = {}; data.exercises.forEach(x => map[x.name] = autoMatch(x.name));
+    UI.imp = { data, map, overlap: false, showAll: false };
+    UI.impBusy = false; go('#/import');
+  } catch (e) { UI.impBusy = false; rerender(); toast('Could not read file: ' + e.message); }
+}
+// Sorts each workout in the file into new / already imported / on a day already logged here. Pure: changes nothing.
+function importPlan() {
+  const imp = UI.imp, keys = new Set(), days = new Set();
+  S.workouts.forEach(w => { if (w.importKey) keys.add(w.importKey); else days.add(startOfDay(w.startedAt)); });
+  const out = { add: [], dup: [], overlap: [], empty: 0, sets: 0, exUsed: new Set() };
+  imp.data.workouts.forEach(w => {
+    if (keys.has(w.key)) { out.dup.push(w); return; }
+    const items = w.items.filter(it => imp.map[it.name] !== '__skip' && it.sets.length);
+    if (!items.length) { out.empty++; return; }
+    if (days.has(startOfDay(w.start))) { out.overlap.push(w); if (!imp.overlap) return; }
+    out.add.push(w); items.forEach(it => { out.sets += it.sets.length; out.exUsed.add(it.name); });
+  });
+  return out;
+}
+function applyImport() {
+  const imp = UI.imp; if (!imp) return;
+  const plan = importPlan(); if (!plan.add.length) return;
+  snapshot('import');
+  const info = {}; imp.data.exercises.forEach(x => info[x.name] = x);
+  const ids = {};
+  plan.exUsed.forEach(name => {
+    const m = imp.map[name];
+    if (m && m !== '__new' && EX[m]) { ids[name] = m; return; }
+    const g = info[name].guess;
+    let id = 'imp-' + (normName(name).replace(/ /g, '-') || 'ex'); if (EX[id]) id += '-' + uid().slice(-4);
+    const e = { id, name, loadType: g.loadType, equipment: g.equipment, primary: g.primary, secondary: [], unilateral: g.unilateral, tags: ['Imported'],
+      step: g.step, priority: false, custom: true, archived: false, notes: g.notes || '', importNames: [name] };
+    S.exercises.push(e); EX[id] = e; ids[name] = id;
+  });
+  const fresh = new Set(Object.values(ids).filter(id => id.startsWith('imp-')));
+  plan.add.forEach(w => {
+    const items = w.items.filter(it => ids[it.name]).map((it, i, arr) => {
+      const e = ex(ids[it.name]);
+      const sets = it.sets.map(r => {
+        const timed = !r.reps && (r.sec || r.km);
+        const note = r.type === 'dropset' ? 'drop set' : r.type === 'failure' ? 'to failure' : '';
+        return { id: uid(), done: true, doneAt: null, warmup: r.type === 'warmup', rpe: r.rpe, weight: timed ? null : r.kg, reps: timed ? null : r.reps,
+          sec: r.sec, km: r.km, note };
+      });
+      return { id: uid(), tid: null, ex: e.id, options: [e.id], ss: !!(it.ssId && i > 0 && arr[i - 1].ssId === it.ssId), section: 'main',
+        tgt: { sets: sets.length, lo: null, hi: null, perSide: false, rest: 90, section: 'main' }, notes: it.notes, checklist: null, sets };
+    });
+    const end = w.end && w.end > w.start ? w.end : w.start + 3600e3;
+    S.workouts.push({ id: 'imp-' + uid(), name: w.title, subtitle: '', templateId: null, startedAt: w.start, endedAt: end, notes: w.notes,
+      durMin: null, durMax: null, items, importKey: w.key, importedFrom: imp.data.fileName });
+  });
+  S.settings.lastImport = { at: Date.now(), workouts: plan.add.length, sets: plan.sets, exercisesAdded: fresh.size };
+  UI.imp = null; flush(); EX = exMap(); go('#/history');
+  toast(`Imported ${plural(plan.add.length, 'workout')} and ${plural(fresh.size, 'new exercise')}`, true);
+}
+function vImport() {
+  const imp = UI.imp;
+  if (!imp) return `<div class="pad"><a class="back" href="#/more">‹ More</a><h1 class="title">Import</h1><p class="empty">Choose your export file from More to see a preview.</p></div>`;
+  const d = imp.data, p = importPlan();
+  const range = d.workouts.length ? `${fmtDate(d.workouts[0].start, { day: 'numeric', month: 'short', year: 'numeric' })} to ${fmtDate(d.workouts[d.workouts.length - 1].start, { day: 'numeric', month: 'short', year: 'numeric' })}` : '';
+  const opts = S.exercises.filter(e => !e.archived || Object.values(imp.map).includes(e.id)).slice().sort((a, b) => a.name.localeCompare(b.name));
+  const newCount = d.exercises.filter(x => p.exUsed.has(x.name) && imp.map[x.name] === '__new').length;
+  const rows = d.exercises.map(x => {
+    const m = imp.map[x.name], g = x.guess;
+    const newLabel = `New: ${[LOAD_TYPES[g.loadType], g.primary || (g.loadType === 'distance' ? 'cardio' : 'no muscle'), g.unilateral ? 'each side' : ''].filter(Boolean).join(', ')}`;
+    return `<div class="improw"><div><b>${esc(x.name)}</b><span class="muted small">${plural(x.setCount, 'set')} in ${plural(x.sessions, 'workout')}</span></div>
+      <select data-impmap="${esc(x.name)}" aria-label="Save ${esc(x.name)} as"><option value="__new" ${m === '__new' ? 'selected' : ''}>${esc(newLabel)}</option><option value="__skip" ${m === '__skip' ? 'selected' : ''}>Skip, don't import</option>
+      <optgroup label="Same as an exercise you have">${opts.map(e => `<option value="${esc(e.id)}" ${m === e.id ? 'selected' : ''}>${esc(e.name)}</option>`).join('')}</optgroup></select></div>`;
+  });
+  const shown = imp.showAll ? rows : rows.slice(0, 25);
+  return `<div class="pad"><a class="back" href="#/more" data-act="imp-cancel">‹ Cancel</a><h1 class="title">Import preview</h1>
+    <p class="muted">${esc(d.fileName)} · ${plural(d.workouts.length, 'workout')} · ${range}</p>
+    <div class="stats"><div><b>${p.add.length}</b><span>workouts to add</span></div><div><b>${p.sets.toLocaleString('en-AU')}</b><span>sets</span></div><div><b>${newCount}</b><span>new exercises</span></div></div>
+    ${p.dup.length ? `<p class="muted small">${plural(p.dup.length, 'workout')} from this file ${p.dup.length === 1 ? 'is' : 'are'} already imported and will be skipped.</p>` : ''}
+    ${p.overlap.length ? `<div class="notice"><span>${plural(p.overlap.length, 'workout')} fall on days you already logged in this app (${p.overlap.slice(-4).map(w => fmtDate(w.start)).join(', ')}${p.overlap.length > 4 ? ', …' : ''}). They are left out so nothing is counted twice.</span>
+      <label class="check sm"><input type="checkbox" data-act="imp-overlap" ${imp.overlap ? 'checked' : ''}><span>Import them too</span></label></div>` : ''}
+    ${d.bad ? `<p class="muted small">${plural(d.bad, 'row')} without an exercise or a readable date will be ignored.</p>` : ''}
+    <section class="panel"><h2>Exercises</h2><p class="muted small">Matching names are linked to your exercises, so last-time comparisons and records carry on. Anything else becomes a new exercise tagged Imported, which you can edit later. Change any of them here.</p>
+      ${shown.join('')}${rows.length > shown.length ? `<button class="btn sm ghostb" data-act="imp-all">Show all ${rows.length}</button>` : ''}</section>
+    <p class="muted small">Weights are kg. Sets of one-sided exercises count for each side, as in the rest of the app. Your existing workouts, plan and exercises are not changed. Tip: export a backup first.</p>
+    <div class="row gap"><button class="btn big" data-act="imp-go" ${p.add.length ? '' : 'disabled'} data-confirm="Tap again to import ${plural(p.add.length, 'workout')}">Import ${plural(p.add.length, 'workout')}</button></div></div>`;
 }
 
 // ---------- charts ----------
@@ -869,6 +990,10 @@ document.addEventListener('click', ev => {
     case 'plan-undo': undoPlanUpdate(); rerender(); toast('Previous plan restored'); break;
     case 'export-json': exportJSON(); break;
     case 'export-csv': exportCSV(); break;
+    case 'imp-go': applyImport(); break;
+    case 'hist-more': UI.histN = (UI.histN || 60) + 100; rerender(); break;
+    case 'imp-cancel': UI.imp = null; break;
+    case 'imp-all': UI.imp.showAll = true; rerender(); break;
     case 'bw-del': S.bodyweight = S.bodyweight.filter(x => String(x.t) !== id); save(); rerender(); break;
     case 'reset': S = freshState(); UI.focus = null; UI.rest = null; flush(); go('#/today'); toast('All data erased'); break;
     case 'rest-add': if (UI.rest) { UI.rest.end = Math.max(UI.rest.end, Date.now()) + 30000; UI.rest.buzzed = false; tick(); } break;
@@ -902,6 +1027,9 @@ document.addEventListener('change', ev => {
   else if (act === 'ti-side') { const f = tplItem(el.dataset.id); f.it.perSide = el.checked; save(); rerender(); }
   else if (el.id === 'exequip') { UI.equip = el.value; rerender(); }
   else if (el.id === 'restore') restore(el.files[0]);
+  else if (el.id === 'import-file') { readImport(el.files[0]); el.value = ''; }
+  else if (el.dataset.impmap != null && UI.imp) { UI.imp.map[el.dataset.impmap] = el.value; rerender(); }
+  else if (act === 'imp-overlap' && UI.imp) { UI.imp.overlap = el.checked; rerender(); }
   else if (el.dataset.tif === 'section' || el.dataset.tif === 'checklist' || el.dataset.tf) rerender();
 });
 

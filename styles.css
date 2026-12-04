@@ -198,3 +198,9 @@ input:focus,select:focus,textarea:focus,button:focus-visible{outline:2px solid v
 .toast .btn{background:var(--bg);color:var(--ink);border-color:var(--bg)}
 @media (max-width:360px){.sets.c2 .srow{grid-template-columns:30px minmax(0,1fr) 60px 48px 42px;gap:4px}.title{font-size:30px}}
 @media (prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
+
+/* import preview */
+.improw{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 12px;border-top:1px solid var(--line);padding:8px 0}
+.improw>div{flex:1 1 160px;min-width:0}
+.improw>div b,.improw>div span{display:block;overflow-wrap:anywhere}
+.improw select{flex:1 1 200px;max-width:100%;min-height:40px;font-size:15px}
