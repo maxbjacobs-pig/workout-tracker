@@ -10,6 +10,7 @@ A personal, offline gym logger built as an installable web app (PWA) for Chrome 
 - Weekly sets per muscle (Monday to Sunday, secondary muscles count half), tracking only.
 - Exercise library, history, personal records, progress chart, bodyweight log, occasional runs.
 - Data stays on the phone (IndexedDB). Export JSON/CSV from More; restore from a JSON backup.
+- Import history from a previous app (More > Import from previous app): reads its .xlsx or .csv export (one row per set: title, start_time, exercise_title, weight_kg, reps, duration_seconds, rpe …) on the phone, shows a preview where each exercise can be linked to one you have, made new, or skipped, and only appends after you confirm. Existing workouts are never changed; re-importing the same file skips what is already in, and days you already logged here are left out unless you tick them in.
 
 ## Run locally
 
