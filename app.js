@@ -1,7 +1,7 @@
 // Workout tracker v1: single-user, offline, data stored on the phone (IndexedDB).
 'use strict';
 {
-const APP_VERSION = '1.2.0';
+const APP_VERSION = '1.2.1';
 const DAY = 864e5;
 const RPES = [6, 7, 7.5, 8, 8.5, 9, 9.5, 10];
 const HINT_RPE = 8.5; // last session at or below this RPE (and inside the rep range) → suggest adding weight
