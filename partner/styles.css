@@ -193,3 +193,14 @@ h2.sec .small{letter-spacing:0;text-transform:none}
 .cheer-emoji{font-size:48px;line-height:1}
 @keyframes cheerin{from{transform:scale(.9);opacity:0}to{transform:none;opacity:1}}
 @media (prefers-reduced-motion:reduce){.cheer form{animation:none}}
+/* cardio days */
+.ctypes{display:grid;grid-template-columns:repeat(2,1fr);gap:6px;margin:4px 0 12px}
+.ctb{min-height:48px;border-radius:12px;border:1.5px solid var(--line);background:var(--surface);font-weight:700;font-size:15px;color:var(--ink);cursor:pointer}
+.ctb.on{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+.cfields{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.cfields label{display:flex;flex-direction:column;gap:4px;font-weight:600;font-size:14px}
+.unitin{display:flex;align-items:baseline;gap:6px;border-bottom:2px dashed var(--line)}
+.unitin:focus-within{border-bottom-color:var(--accent)}
+.unitin input{width:100%;min-width:0;border:0;background:transparent;color:inherit;font-size:30px;font-weight:800;font-variant-numeric:tabular-nums;padding:4px 0}
+.unitin input:focus{outline:none}
+.unitin span{font-weight:700;color:var(--mute)}

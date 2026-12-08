@@ -128,7 +128,7 @@
   const homeOf = d => (!isRestDay(d) && db.home && db.home[keyOf(d.day)]) || null;
   // The day as it's shown today: the plan day, or its home version when she's switched to home.
   function dayView(i, st) {
-    const d = db.plan.days[i], h = st && st.home ? homeOf(d) : null;
+    const d = db.plan.days[i], h = st && modeOf(st) === 'home' ? homeOf(d) : null;
     if (!h) return d;
     return { day: d.day, theme: h.theme, tip: h.tip, total: h.total, warmup: h.warmup, main: h.main.map(homeItem), finisher: h.finisher, home: true };
   }
@@ -174,6 +174,54 @@
     return d.main.map(it => { const a = swapFor(keyOf(it.name), st); return a ? { name: a.name, note: a.why, sets: it.sets, orig: it.name, origNote: it.note } : it; });
   }
 
+  // ---------- cardio days ----------
+  // Any day can be Gym (the plan), At home (the day's home version) or Cardio. Cardio logs a type, distance and time.
+  const CTYPES = {
+    run: { label: 'Running', unit: 'km', ph: 'e.g. 5' },
+    swim: { label: 'Swimming', unit: 'm', ph: 'e.g. 1000' },
+    hike: { label: 'Hiking', unit: 'km', ph: 'e.g. 8' },
+    cycle: { label: 'Cycling', unit: 'km', ph: 'e.g. 20' }
+  };
+  const modeOf = st => (st && st.mode) || (st && st.home ? 'home' : 'gym');
+  const num = v => { const n = parseFloat(String(v == null ? '' : v).replace(',', '.')); return n > 0 ? n : null; };
+  function parseMins(v) {  // "45" = 45 min, "1:15" = 1 h 15 min, "1h 15" works too
+    const t = String(v == null ? '' : v).trim().toLowerCase();
+    const m = t.match(/^(\d+)\s*(?::|h)\s*(\d{1,2})?\s*(?:m|min)?$/);
+    if (m) { const n = +m[1] * 60 + +(m[2] || 0); return n > 0 ? n : null; }
+    return num(t.replace(/\s*(m|min|mins|minutes)$/, ''));
+  }
+  const cardioFilled = c => !!c && (num(c.dist) != null || parseMins(c.time) != null);
+  const fmtMins = m => { m = Math.round(m); return m >= 60 ? `${Math.floor(m / 60)} h${m % 60 ? ' ' + (m % 60) + ' min' : ''}` : `${m} min`; };
+  const mmss = x => { const t = Math.round(x * 60); return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); };
+  function paceText(type, dist, mins) {
+    if (!dist || !mins) return '';
+    if (type === 'cycle') return `${Math.round(dist / (mins / 60) * 10) / 10} km/h`;
+    if (type === 'swim') return `${mmss(mins / (dist / 100))} per 100 m`;
+    return `${mmss(mins / dist)} per km`;
+  }
+  const cardioLine = c => [c.dist ? `${fmtKg(c.dist)} ${c.unit}` : '', c.mins ? fmtMins(c.mins) : '', paceText(c.type, c.dist, c.mins)].filter(Boolean).join(' · ');
+  function cardioPanel(st) {
+    const c = st.cardio = st.cardio || { type: 'run', dist: '', time: '', rating: null };
+    const T = CTYPES[c.type] || CTYPES.run;
+    const last = db.sessions.find(s => s.cardio && s.cardio.type === c.type);
+    const pace = paceText(c.type, num(c.dist), parseMins(c.time));
+    return `<div class="ctypes" role="group" aria-label="Type of cardio">${Object.entries(CTYPES).map(([k, t]) =>
+        `<button class="ctb${k === c.type ? ' on' : ''}" data-act="ctype" data-t="${k}" aria-pressed="${k === c.type}">${t.label}</button>`).join('')}</div>
+      <article class="card cardio${c.rating ? ' rated r-' + c.rating : ''}">
+        <div class="cfields">
+          <label>Distance<span class="unitin"><input inputmode="decimal" data-act="cdist" value="${esc(c.dist)}" placeholder="${T.ph}" aria-label="Distance in ${T.unit === 'm' ? 'metres' : 'kilometres'}"><span>${T.unit}</span></span></label>
+          <label>Time<span class="unitin"><input inputmode="text" data-act="ctime" value="${esc(c.time)}" placeholder="e.g. 45" aria-label="Time in minutes, or hours:minutes"><span>min</span></span></label>
+        </div>
+        <p class="muted small sub">Time in minutes, or hours:minutes like 1:30.</p>
+        <p class="next" id="cpace"${pace ? '' : ' hidden'}>Pace: <b>${esc(pace)}</b></p>
+        ${last ? `<p class="muted small">Last ${esc(T.label.toLowerCase())}: ${esc(cardioLine(last.cardio) || 'no numbers')} on ${esc(niceDate(last.date))}</p>` : ''}
+        <p class="ask">How was it?</p>
+        <div class="rate" role="group" aria-label="Rate this session">
+          ${Object.entries(RATE).map(([r, label]) => `<button class="rb ${r}${c.rating === r ? ' on' : ''}" data-act="crate" data-r="${r}" aria-pressed="${c.rating === r}">${label}</button>`).join('')}
+        </div>
+      </article>`;
+  }
+
   // ---------- today's session ----------
   function dayIndexForToday() {
     const days = db.plan.days, wd = new Date().toLocaleDateString('en-AU', { weekday: 'long' }).toLowerCase();
@@ -190,10 +238,16 @@
     if (!db.active) db.active = { date: today(), view: i, days: {} };
     const a = db.active;
     if (!a.days[i]) a.days[i] = { checks: {}, items: {}, swaps: {} };
-    a.days[i].swaps = a.days[i].swaps || {};
-    return a.days[i];
+    const st = a.days[i];
+    st.swaps = st.swaps || {};
+    if (st.other) { st.stash = { [st.home ? 'gym' : 'home']: st.other }; delete st.other; }  // from the two-way switch
+    st.stash = st.stash || {};
+    return st;
   }
-  function hasProgress(st) { return st && (Object.values(st.checks).some(Boolean) || Object.values(st.items).some(x => x.rating || (x.done || []).some(Boolean))); }
+  function hasProgress(st) {
+    if (st && modeOf(st) === 'cardio') return cardioFilled(st.cardio);
+    return st && (Object.values(st.checks).some(Boolean) || Object.values(st.items).some(x => x.rating || (x.done || []).some(Boolean)));
+  }
   function itemState(st, it) {
     const k = kOf(it), e = db.ex[k];
     if (!st.items[k]) st.items[k] = { weight: e.weight, reps: e.reps, secs: e.secs, done: [], rating: null, before: null };
@@ -202,6 +256,13 @@
   function archive(a, i) {
     const st = a.days[i];
     if (!hasProgress(st) || !db.plan.days[i]) return false;
+    if (modeOf(st) === 'cardio') {
+      const c = st.cardio, T = CTYPES[c.type] || CTYPES.run;
+      db.sessions.unshift({ id: Date.now() + '-' + i, date: a.date, dayIdx: i, day: db.plan.days[i].day, theme: T.label, items: [], checks: 0,
+        cardio: { type: c.type, dist: num(c.dist), unit: T.unit, mins: parseMins(c.time), rating: c.rating || null } });
+      delete a.days[i];
+      return true;
+    }
     const d = dayView(i, st);
     const items = effMain(d, st).map(it => {
       const k = kOf(it), x = st.items[k], e = db.ex[k];
@@ -238,7 +299,10 @@
     const days = db.plan.days;
     let i = db.active && db.active.date === today() && db.active.view != null ? db.active.view : dayIndexForToday();
     if (i >= days.length) i = 0;
-    const st = activeDay(i), d = dayView(i, st), done = weekDone(), canHome = !!homeOf(days[i]);
+    const st = activeDay(i), d = dayView(i, st), done = weekDone(), canHome = !!homeOf(days[i]), rest = isRestDay(days[i]);
+    let mode = modeOf(st);
+    if (mode === 'home' && !canHome) mode = 'gym';
+    const cardio = mode === 'cardio';
     const chips = days.map((x, n) => `<button class="daychip${n === i ? ' on' : ''}${done.has(x.day) ? ' done' : ''}" data-act="day" data-i="${n}" aria-pressed="${n === i}">${esc(x.day.length > 9 ? x.day.slice(0, 9) : x.day.slice(0, 3))}</button>`).join('');
     const checklist = (title, list, sec) => !list.length ? '' : `
       <h2 class="sec">${title}</h2>
@@ -251,27 +315,29 @@
     const mainChecks = main.filter(it => !db.ex[kOf(it)]);
     const rated = main.filter(it => db.ex[kOf(it)]);
     const ratedCount = rated.filter(it => (st.items[kOf(it)] || {}).rating).length;
-    const where = !canHome ? '' : `
-      <div class="where" role="group" aria-label="Where are you training today?">
-        <button class="wb${d.home ? '' : ' on'}" data-act="where" data-m="gym" aria-pressed="${!d.home}">At the gym</button>
-        <button class="wb${d.home ? ' on' : ''}" data-act="where" data-m="home" aria-pressed="${!!d.home}">At home</button>
+    const modes = [['gym', rest ? 'Rest' : 'Gym']].concat(canHome ? [['home', 'At home']] : [], [['cardio', 'Cardio']]);
+    const where = `
+      <div class="where" style="grid-template-columns:repeat(${modes.length},1fr)" role="group" aria-label="What are you doing today?">
+        ${modes.map(([m, label]) => `<button class="wb${mode === m ? ' on' : ''}" data-act="where" data-m="${m}" aria-pressed="${mode === m}">${label}</button>`).join('')}
       </div>
-      ${d.home ? `<p class="muted small wherenote">Bodyweight only, no equipment. Ratings work the same, and it’s saved to History as a home workout. <a href="#/homeedit/${i}">Edit</a></p>` : ''}`;
+      ${d.home ? `<p class="muted small wherenote">Bodyweight only, no equipment. Ratings work the same, and it’s saved to History as a home workout. <a href="#/homeedit/${i}">Edit</a></p>` : ''}
+      ${cardio ? `<p class="muted small wherenote">A run, swim, hike or ride instead of ${rest ? 'resting' : 'the plan'} today. It’s saved to History as cardio.</p>` : ''}`;
     return `<div class="pad">
       <p class="eyebrow">${esc(db.plan.name)}</p>
       <div class="days" role="group" aria-label="Choose a day">${chips}</div>
       <h1 class="title">${esc(d.day)}</h1>
-      <p class="theme">${esc(d.theme)}${d.total ? ` · <span class="muted">${esc(d.total)}</span>` : ''}</p>
+      <p class="theme">${cardio ? 'Cardio' : esc(d.theme)}${d.total && !cardio ? ` · <span class="muted">${esc(d.total)}</span>` : ''}</p>
       ${where}
+      ${cardio ? cardioPanel(st) : `
       ${d.tip ? `<div class="tip">${tipHtml(d.tip)}</div>` : ''}
       ${checklist('Warm-up', warmupFor(d), 'warmup')}
       ${rated.length ? `<h2 class="sec">Main work <span class="muted small">${ratedCount} of ${rated.length} rated</span></h2>` : ''}
       ${rated.map(it => card(it, st)).join('')}
       ${checklist(rated.length ? 'Also today' : 'Today', mainChecks, 'main')}
-      ${checklist('Finisher / cool-down', d.finisher, 'finisher')}
+      ${checklist('Finisher / cool-down', d.finisher, 'finisher')}`}
       <div class="finish">
         <button class="btn big" data-act="finish" ${hasProgress(st) ? '' : 'disabled'}>Finish ${esc(d.day)}</button>
-        <p class="muted small center">Ratings change next time’s numbers straight away. Finishing saves today to History.</p>
+        <p class="muted small center">${cardio ? 'Finishing saves your cardio to History.' : 'Ratings change next time’s numbers straight away. Finishing saves today to History.'}</p>
       </div>
     </div>`;
   }
@@ -520,6 +586,9 @@
   }
   function sessionCard(s) {
     const items = s.items.filter(it => it.kind !== 'check' && !it.skipped);
+    if (s.cardio) return `<section class="hday"><h2>${esc(s.day)} <span class="pill home">Cardio</span></h2>
+      <ul class="hist"><li><span>${esc((CTYPES[s.cardio.type] || {}).label || 'Cardio')}</span><span>${esc(cardioLine(s.cardio) || 'No distance or time')}</span>${s.cardio.rating ? `<span class="pill ${s.cardio.rating}">${RATE[s.cardio.rating]}</span>` : '<span class="pill">Not rated</span>'}</li></ul>
+      <button class="linkbtn" data-act="delsession" data-id="${esc(s.id)}">Delete</button></section>`;
     return `<section class="hday"><h2>${esc(s.day)}${s.home ? ' <span class="pill home">At home</span>' : ''} <span class="muted small">${esc(s.theme || '')}</span></h2>
       ${items.length ? `<ul class="hist">${items.map(it => `<li><span>${esc(it.name)}</span><span>${esc(targetText(it, it))}${it.sets ? ` <span class="muted small">${it.setsDone}/${it.sets} sets</span>` : ''}</span>${it.rating ? `<span class="pill ${it.rating}">${RATE[it.rating]}</span>` : '<span class="pill">Not rated</span>'}</li>`).join('')}</ul>` : s.manual ? '<p class="muted">Marked as done.</p>' : ''}
       ${s.checks ? `<p class="muted small">${s.checks} warm-up / cool-down item${s.checks === 1 ? '' : 's'} ticked</p>` : ''}
@@ -570,11 +639,17 @@
       db.active.view = +b.dataset.i; save(); render(); window.scrollTo(0, 0); return;
     }
     if (act === 'where') {
-      const st = stFor(), home = b.dataset.m === 'home';
-      if (!!st.home === home) return;
-      const other = st.other || { checks: {}, items: {} };  // gym and home progress are kept apart
-      st.other = { checks: st.checks, items: st.items };
-      st.checks = other.checks; st.items = other.items; st.home = home;
+      const st = stFor(), m = b.dataset.m, cur = modeOf(st);
+      if (m === cur) return;
+      st.stash[cur] = { checks: st.checks, items: st.items };  // gym, home and cardio progress are kept apart
+      const o = st.stash[m] || { checks: {}, items: {} }; delete st.stash[m];
+      st.checks = o.checks; st.items = o.items; st.mode = m; st.home = m === 'home';
+      save(); rerender(); return;
+    }
+    if (act === 'ctype') { const c = stFor().cardio; if (c) { c.type = b.dataset.t; save(); rerender(); } return; }
+    if (act === 'crate') {
+      const c = stFor().cardio; if (!c) return;
+      c.rating = c.rating === b.dataset.r ? null : b.dataset.r;  // tap again to undo
       save(); rerender(); return;
     }
     if (act === 'hadd' || act === 'hdel' || act === 'hmove') {
@@ -659,6 +734,15 @@
       try { const d = JSON.parse(txt); if (!d.plan || !d.ex || !Array.isArray(d.sessions)) throw new Error(); db = d; db.swaps = db.swaps || {}; ensureHome(); save(); toast('Backup restored'); render(); }
       catch (err) { toast('That isn’t a backup file from this app.'); }
     });
+  });
+  document.addEventListener('input', ev => {  // typed live, without redrawing, so the keyboard stays up
+    const t = ev.target, act = t.dataset && t.dataset.act;
+    if (act !== 'cdist' && act !== 'ctime') return;
+    const st = stFor(), c = st.cardio; if (!c) return;
+    c[act === 'cdist' ? 'dist' : 'time'] = t.value; save();
+    const pace = paceText(c.type, num(c.dist), parseMins(c.time)), p = document.getElementById('cpace');
+    if (p) { p.hidden = !pace; p.innerHTML = 'Pace: <b>' + esc(pace) + '</b>'; }
+    const f = document.querySelector('[data-act="finish"]'); if (f) f.disabled = !hasProgress(st);
   });
   document.addEventListener('submit', ev => {
     const f = ev.target;
