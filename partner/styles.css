@@ -204,3 +204,5 @@ h2.sec .small{letter-spacing:0;text-transform:none}
 .unitin input{width:100%;min-width:0;border:0;background:transparent;color:inherit;font-size:30px;font-weight:800;font-variant-numeric:tabular-nums;padding:4px 0}
 .unitin input:focus{outline:none}
 .unitin span{font-weight:700;color:var(--mute)}
+.ctb:last-child:nth-child(odd){grid-column:1 / -1}
+.cfields.one{grid-template-columns:1fr;margin-top:12px}

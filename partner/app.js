@@ -180,7 +180,8 @@
     run: { label: 'Running', unit: 'km', ph: 'e.g. 5' },
     swim: { label: 'Swimming', unit: 'm', ph: 'e.g. 1000' },
     hike: { label: 'Hiking', unit: 'km', ph: 'e.g. 8' },
-    cycle: { label: 'Cycling', unit: 'km', ph: 'e.g. 20' }
+    cycle: { label: 'Cycling', unit: 'km', ph: 'e.g. 20' },
+    incline: { label: 'Incline walk', unit: 'km', ph: 'e.g. 3' }
   };
   const modeOf = st => (st && st.mode) || (st && st.home ? 'home' : 'gym');
   const num = v => { const n = parseFloat(String(v == null ? '' : v).replace(',', '.')); return n > 0 ? n : null; };
@@ -199,7 +200,7 @@
     if (type === 'swim') return `${mmss(mins / (dist / 100))} per 100 m`;
     return `${mmss(mins / dist)} per km`;
   }
-  const cardioLine = c => [c.dist ? `${fmtKg(c.dist)} ${c.unit}` : '', c.mins ? fmtMins(c.mins) : '', paceText(c.type, c.dist, c.mins)].filter(Boolean).join(' · ');
+  const cardioLine = c => [c.dist ? `${fmtKg(c.dist)} ${c.unit}` : '', c.mins ? fmtMins(c.mins) : '', c.incline ? `${fmtKg(c.incline)}% incline` : '', paceText(c.type, c.dist, c.mins)].filter(Boolean).join(' · ');
   function cardioPanel(st) {
     const c = st.cardio = st.cardio || { type: 'run', dist: '', time: '', rating: null };
     const T = CTYPES[c.type] || CTYPES.run;
@@ -212,6 +213,7 @@
           <label>Distance<span class="unitin"><input inputmode="decimal" data-act="cdist" value="${esc(c.dist)}" placeholder="${T.ph}" aria-label="Distance in ${T.unit === 'm' ? 'metres' : 'kilometres'}"><span>${T.unit}</span></span></label>
           <label>Time<span class="unitin"><input inputmode="text" data-act="ctime" value="${esc(c.time)}" placeholder="e.g. 45" aria-label="Time in minutes, or hours:minutes"><span>min</span></span></label>
         </div>
+        ${c.type === 'incline' ? `<div class="cfields one"><label>Incline (optional)<span class="unitin"><input inputmode="decimal" data-act="cincl" value="${esc(c.incline || '')}" placeholder="e.g. 10" aria-label="Treadmill incline in percent"><span>%</span></span></label></div>` : ''}
         <p class="muted small sub">Time in minutes, or hours:minutes like 1:30.</p>
         <p class="next" id="cpace"${pace ? '' : ' hidden'}>Pace: <b>${esc(pace)}</b></p>
         ${last ? `<p class="muted small">Last ${esc(T.label.toLowerCase())}: ${esc(cardioLine(last.cardio) || 'no numbers')} on ${esc(niceDate(last.date))}</p>` : ''}
@@ -259,7 +261,7 @@
     if (modeOf(st) === 'cardio') {
       const c = st.cardio, T = CTYPES[c.type] || CTYPES.run;
       db.sessions.unshift({ id: Date.now() + '-' + i, date: a.date, dayIdx: i, day: db.plan.days[i].day, theme: T.label, items: [], checks: 0,
-        cardio: { type: c.type, dist: num(c.dist), unit: T.unit, mins: parseMins(c.time), rating: c.rating || null } });
+        cardio: Object.assign({ type: c.type, dist: num(c.dist), unit: T.unit, mins: parseMins(c.time), rating: c.rating || null }, c.type === 'incline' && num(c.incline) ? { incline: num(c.incline) } : {}) });
       delete a.days[i];
       return true;
     }
@@ -321,7 +323,7 @@
         ${modes.map(([m, label]) => `<button class="wb${mode === m ? ' on' : ''}" data-act="where" data-m="${m}" aria-pressed="${mode === m}">${label}</button>`).join('')}
       </div>
       ${d.home ? `<p class="muted small wherenote">Bodyweight only, no equipment. Ratings work the same, and it’s saved to History as a home workout. <a href="#/homeedit/${i}">Edit</a></p>` : ''}
-      ${cardio ? `<p class="muted small wherenote">A run, swim, hike or ride instead of ${rest ? 'resting' : 'the plan'} today. It’s saved to History as cardio.</p>` : ''}`;
+      ${cardio ? `<p class="muted small wherenote">A run, swim, hike, ride or incline walk instead of ${rest ? 'resting' : 'the plan'} today. It’s saved to History as cardio.</p>` : ''}`;
     return `<div class="pad">
       <p class="eyebrow">${esc(db.plan.name)}</p>
       <div class="days" role="group" aria-label="Choose a day">${chips}</div>
@@ -737,9 +739,9 @@
   });
   document.addEventListener('input', ev => {  // typed live, without redrawing, so the keyboard stays up
     const t = ev.target, act = t.dataset && t.dataset.act;
-    if (act !== 'cdist' && act !== 'ctime') return;
+    if (act !== 'cdist' && act !== 'ctime' && act !== 'cincl') return;
     const st = stFor(), c = st.cardio; if (!c) return;
-    c[act === 'cdist' ? 'dist' : 'time'] = t.value; save();
+    c[{ cdist: 'dist', ctime: 'time', cincl: 'incline' }[act]] = t.value; save();
     const pace = paceText(c.type, num(c.dist), parseMins(c.time)), p = document.getElementById('cpace');
     if (p) { p.hidden = !pace; p.innerHTML = 'Pace: <b>' + esc(pace) + '</b>'; }
     const f = document.querySelector('[data-act="finish"]'); if (f) f.disabled = !hasProgress(st);
