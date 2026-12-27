@@ -181,7 +181,8 @@
     swim: { label: 'Swimming', unit: 'm', ph: 'e.g. 1000' },
     hike: { label: 'Hiking', unit: 'km', ph: 'e.g. 8' },
     cycle: { label: 'Cycling', unit: 'km', ph: 'e.g. 20' },
-    incline: { label: 'Incline walk', unit: 'km', ph: 'e.g. 3' }
+    incline: { label: 'Incline walk', unit: 'km', ph: 'e.g. 3' },
+    tennis: { label: 'Tennis', unit: '', noDist: true }  // time only: distance doesn't mean much on a court
   };
   const modeOf = st => (st && st.mode) || (st && st.home ? 'home' : 'gym');
   const num = v => { const n = parseFloat(String(v == null ? '' : v).replace(',', '.')); return n > 0 ? n : null; };
@@ -191,7 +192,8 @@
     if (m) { const n = +m[1] * 60 + +(m[2] || 0); return n > 0 ? n : null; }
     return num(t.replace(/\s*(m|min|mins|minutes)$/, ''));
   }
-  const cardioFilled = c => !!c && (num(c.dist) != null || parseMins(c.time) != null);
+  const distOf = c => (CTYPES[c.type] || {}).noDist ? null : num(c.dist);
+  const cardioFilled = c => !!c && (distOf(c) != null || parseMins(c.time) != null);
   const fmtMins = m => { m = Math.round(m); return m >= 60 ? `${Math.floor(m / 60)} h${m % 60 ? ' ' + (m % 60) + ' min' : ''}` : `${m} min`; };
   const mmss = x => { const t = Math.round(x * 60); return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); };
   function paceText(type, dist, mins) {
@@ -205,12 +207,12 @@
     const c = st.cardio = st.cardio || { type: 'run', dist: '', time: '', rating: null };
     const T = CTYPES[c.type] || CTYPES.run;
     const last = db.sessions.find(s => s.cardio && s.cardio.type === c.type);
-    const pace = paceText(c.type, num(c.dist), parseMins(c.time));
+    const pace = paceText(c.type, distOf(c), parseMins(c.time));
     return `<div class="ctypes" role="group" aria-label="Type of cardio">${Object.entries(CTYPES).map(([k, t]) =>
         `<button class="ctb${k === c.type ? ' on' : ''}" data-act="ctype" data-t="${k}" aria-pressed="${k === c.type}">${t.label}</button>`).join('')}</div>
       <article class="card cardio${c.rating ? ' rated r-' + c.rating : ''}">
-        <div class="cfields">
-          <label>Distance<span class="unitin"><input inputmode="decimal" data-act="cdist" value="${esc(c.dist)}" placeholder="${T.ph}" aria-label="Distance in ${T.unit === 'm' ? 'metres' : 'kilometres'}"><span>${T.unit}</span></span></label>
+        <div class="cfields${T.noDist ? ' one' : ''}">
+          ${T.noDist ? '' : `<label>Distance<span class="unitin"><input inputmode="decimal" data-act="cdist" value="${esc(c.dist)}" placeholder="${T.ph}" aria-label="Distance in ${T.unit === 'm' ? 'metres' : 'kilometres'}"><span>${T.unit}</span></span></label>`}
           <label>Time<span class="unitin"><input inputmode="text" data-act="ctime" value="${esc(c.time)}" placeholder="e.g. 45" aria-label="Time in minutes, or hours:minutes"><span>min</span></span></label>
         </div>
         ${c.type === 'incline' ? `<div class="cfields one"><label>Incline (optional)<span class="unitin"><input inputmode="decimal" data-act="cincl" value="${esc(c.incline || '')}" placeholder="e.g. 10" aria-label="Treadmill incline in percent"><span>%</span></span></label></div>` : ''}
@@ -261,7 +263,7 @@
     if (modeOf(st) === 'cardio') {
       const c = st.cardio, T = CTYPES[c.type] || CTYPES.run;
       db.sessions.unshift({ id: Date.now() + '-' + i, date: a.date, dayIdx: i, day: db.plan.days[i].day, theme: T.label, items: [], checks: 0,
-        cardio: Object.assign({ type: c.type, dist: num(c.dist), unit: T.unit, mins: parseMins(c.time), rating: c.rating || null }, c.type === 'incline' && num(c.incline) ? { incline: num(c.incline) } : {}) });
+        cardio: Object.assign({ type: c.type, dist: distOf(c), unit: T.unit, mins: parseMins(c.time), rating: c.rating || null }, c.type === 'incline' && num(c.incline) ? { incline: num(c.incline) } : {}) });
       delete a.days[i];
       return true;
     }
@@ -323,7 +325,7 @@
         ${modes.map(([m, label]) => `<button class="wb${mode === m ? ' on' : ''}" data-act="where" data-m="${m}" aria-pressed="${mode === m}">${label}</button>`).join('')}
       </div>
       ${d.home ? `<p class="muted small wherenote">Bodyweight only, no equipment. Ratings work the same, and it’s saved to History as a home workout. <a href="#/homeedit/${i}">Edit</a></p>` : ''}
-      ${cardio ? `<p class="muted small wherenote">A run, swim, hike, ride or incline walk instead of ${rest ? 'resting' : 'the plan'} today. It’s saved to History as cardio.</p>` : ''}`;
+      ${cardio ? `<p class="muted small wherenote">A run, swim, hike, ride, incline walk or tennis instead of ${rest ? 'resting' : 'the plan'} today. It’s saved to History as cardio.</p>` : ''}`;
     return `<div class="pad">
       <p class="eyebrow">${esc(db.plan.name)}</p>
       <div class="days" role="group" aria-label="Choose a day">${chips}</div>
@@ -742,7 +744,7 @@
     if (act !== 'cdist' && act !== 'ctime' && act !== 'cincl') return;
     const st = stFor(), c = st.cardio; if (!c) return;
     c[{ cdist: 'dist', ctime: 'time', cincl: 'incline' }[act]] = t.value; save();
-    const pace = paceText(c.type, num(c.dist), parseMins(c.time)), p = document.getElementById('cpace');
+    const pace = paceText(c.type, distOf(c), parseMins(c.time)), p = document.getElementById('cpace');
     if (p) { p.hidden = !pace; p.innerHTML = 'Pace: <b>' + esc(pace) + '</b>'; }
     const f = document.querySelector('[data-act="finish"]'); if (f) f.disabled = !hasProgress(st);
   });
